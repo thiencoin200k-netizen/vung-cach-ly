@@ -1,0 +1,265 @@
+{
+  "hidden": [
+    "Tủ lạnh",
+    "Cánh tủ lạnh",
+    "Cánh tủ lạnh.001",
+    "Tay mở tủ lạnh",
+    "Bếp • thùng tủ",
+    "Bếp • thùng tủ.001",
+    "Bếp • cánh dưới",
+    "Bếp • cánh dưới.001",
+    "Bếp • cánh dưới.002",
+    "Bếp • cánh dưới.003",
+    "Bếp • cánh dưới.004",
+    "Bếp • cánh góc",
+    "Bếp • cánh góc.001",
+    "Bếp • mặt tủ treo",
+    "Bếp • mặt tủ treo.001",
+    "Bếp • mặt tủ treo.002",
+    "Bếp • tủ treo",
+    "Bếp • tủ treo.001",
+    "Bếp • tủ treo.002",
+    "Bếp • tay nắm • cụm T06",
+    "Ghế • chân • cụm T06",
+    "Ghế • đệm.001",
+    "Ghế • đệm.003",
+    "Ghế • tựa.001",
+    "Ghế • tựa.003"
+  ],
+  "actions": [
+    {
+      "id": "Fridge",
+      "noun": "ngăn mát",
+      "p": [
+        -3.43,
+        17.0,
+        21.65
+      ],
+      "turn": 92,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "Freezer",
+      "noun": "ngăn đông",
+      "p": [
+        -3.43,
+        17.91,
+        21.65
+      ],
+      "turn": 92,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "CutleryDrawer",
+      "noun": "ngăn kéo muỗng đũa",
+      "p": [
+        -1.08,
+        17.1,
+        23.2
+      ],
+      "turn": 0,
+      "travel": [
+        0,
+        0,
+        -0.44
+      ],
+      "verb": "Kéo",
+      "reverse": "Đẩy",
+      "message": ""
+    },
+    {
+      "id": "BaseCupboard0",
+      "noun": "tủ bếp",
+      "p": [
+        -1.3760000000000001,
+        16.79,
+        23.2
+      ],
+      "turn": 88,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "BaseCupboard1",
+      "noun": "tủ bếp",
+      "p": [
+        -2.016,
+        16.91,
+        23.2
+      ],
+      "turn": 88,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "BaseCupboard2",
+      "noun": "tủ bếp",
+      "p": [
+        -2.6559999999999997,
+        16.91,
+        23.2
+      ],
+      "turn": 88,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "BaseCupboard3",
+      "noun": "tủ bếp",
+      "p": [
+        -3.296,
+        16.91,
+        23.2
+      ],
+      "turn": 88,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "BaseCupboard4",
+      "noun": "tủ bếp",
+      "p": [
+        -3.345,
+        16.91,
+        23.2
+      ],
+      "turn": -88,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "UpperCupboard0",
+      "noun": "tủ treo",
+      "p": [
+        -1.4929999999999999,
+        18.58,
+        23.458
+      ],
+      "turn": 90,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "UpperCupboard1",
+      "noun": "tủ treo",
+      "p": [
+        -2.253,
+        18.58,
+        23.458
+      ],
+      "turn": 90,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "UpperCupboard2",
+      "noun": "tủ treo",
+      "p": [
+        -3.833,
+        18.58,
+        23.458
+      ],
+      "turn": 90,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "CornerCupboard0",
+      "noun": "tủ góc",
+      "p": [
+        -3.48,
+        16.9,
+        22.355
+      ],
+      "turn": 85,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    },
+    {
+      "id": "CornerCupboard1",
+      "noun": "tủ góc",
+      "p": [
+        -3.48,
+        16.9,
+        22.794999999999998
+      ],
+      "turn": 85,
+      "travel": [
+        0,
+        0,
+        0
+      ],
+      "verb": "Mở",
+      "reverse": "Đóng",
+      "message": ""
+    }
+  ]
+}
