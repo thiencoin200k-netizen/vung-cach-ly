@@ -77,6 +77,9 @@ namespace VungCachLy.Core
         public bool hornTriggered;
         public bool gasFilled;
         public bool bridgeCleared;
+        public bool hasFloor5Fuse;
+        public bool floor5PowerRestored;
+        public List<string> collectedLore = new List<string>();
         public List<string> journalNotes = new List<string>();
     }
 
@@ -128,6 +131,11 @@ namespace VungCachLy.Core
         public bool HornTriggered { get; private set; }
         public bool GasFilled { get; private set; }
         public bool BridgeCleared { get; private set; }
+        public bool HasFloor5Fuse { get; private set; }
+        public bool Floor5PowerRestored { get; private set; }
+        public const int TotalLoreCount = 6;
+        public readonly List<string> CollectedLore = new List<string>();
+        readonly HashSet<string> loreKeys = new HashSet<string>();
 
         public VCLChoicePrompt ActiveChoice { get; private set; }
         public readonly Queue<VCLDialogueLine> PendingLines = new Queue<VCLDialogueLine>();
@@ -418,10 +426,54 @@ namespace VungCachLy.Core
                     EnqueueOnce("prop_suitcase",
                         new VCLDialogueLine("Thiên", "Vali ai bỏ lại ngay sảnh thang máy, đồ văng tứ tung... họ chạy gấp lắm em ơi."));
                     break;
+                case "Floor5SpareFuse":
+                    if (!HasFloor5Fuse)
+                    {
+                        HasFloor5Fuse = true;
+                        AddLore("lore_f5_log", "Sổ trực bảo vệ T5: Cúp điện khẩn do quá tải lúc 21:40 — cầu chì 30A dự phòng cất ở hốc bảo trì.");
+                        EnqueueOnce("prop_f5_fuse",
+                            new VCLDialogueLine("Mỹ", "Anh ơi! Em thấy cầu chì 30A còn nguyên trong hốc bảo trì tầng 5 nè — mình cắm vào tủ điện cho đèn hành lang sáng lại đỡ nguy hiểm!"));
+                    }
+                    break;
                 case "Floor5Breaker":
-                    AddJournalNote("note_f5", "Tầng 5: Tủ điện cháy khét sau tiếng nổ; nhặt được xà beng & pin AA dự phòng.");
-                    EnqueueOnce("prop_f5_breaker",
-                        new VCLDialogueLine("Thiên", "Tủ điện tầng 5 cháy khét lẹt! Có cây xà beng thợ bảo trì bỏ quên — anh cầm theo cạy cửa khóa được đó em."));
+                    if (HasFloor5Fuse && !Floor5PowerRestored)
+                    {
+                        Floor5PowerRestored = true;
+                        AddJournalNote("note_f5_restored", "Tầng 5: Đã lắp cầu chì 30A — khôi phục đèn khẩn cấp thang bộ & mở ngăn đồ bảo trì.");
+                        EnqueueOnce("prop_f5_restored",
+                            new VCLDialogueLine("Thiên", "Cắm vào rồi em! Tách... đèn sự cố cầu thang sáng lại rồi, với trong hộc có thêm băng gạc, pin AA và vải sạch!"));
+                    }
+                    else
+                    {
+                        AddJournalNote("note_f5", "Tầng 5: Tủ điện cháy khét sau tiếng nổ; nhặt được xà beng & pin AA dự phòng.");
+                        EnqueueOnce("prop_f5_breaker",
+                            new VCLDialogueLine("Thiên", "Tủ điện tầng 5 cháy cầu chì rồi em ơi! Có cây xà beng thợ bảo trì bỏ quên — anh cầm theo cạy cửa khóa được. Thử tìm cầu chì 30A gần đây coi."));
+                    }
+                    break;
+                case "Lore_0603Notice":
+                    AddLore("lore_0603_notice", "Thông báo BQL Hiên Nam: Tạm phong tỏa sảnh tầng 1 & thang máy từ 18:00 — cư dân tự di tản bằng thang bộ.");
+                    EnqueueOnce("lore_0603_dlg",
+                        new VCLDialogueLine("Mỹ (đọc tờ rơi BQL)", "Từ 18:00 đã khóa thang máy rồi anh ơi... chắc tụi nó tràn vô sảnh sớm hơn tin TV báo nữa."));
+                    break;
+                case "Lore_0601Msg":
+                    AddLore("lore_0601_msg", "Giấy nhắn cửa 0601: \"Nhà đi thang B từ chiều, ai ở lại đừng đập cửa ồn kẻo kéo tụi nhiễm bệnh lên.\"");
+                    EnqueueOnce("lore_0601_dlg",
+                        new VCLDialogueLine("Thiên", "Hàng xóm căn 0601 khôn quá em ơi, đi đường thang B sớm nên thoát."));
+                    break;
+                case "Lore_0405Diary":
+                    AddLore("lore_0405_diary", "Ghi chú nạn nhân 0405: \"Đừng đụng vết cắn sâu. Sảnh chính tầng 1 đầy người mất kiểm soát — chạy xuống Hầm B1!\"");
+                    EnqueueOnce("lore_0405_dlg",
+                        new VCLDialogueLine("Mỹ", "Đọc dòng cuối mà lạnh người anh à... hai đứa mình tuyệt đối đừng để bị cắn sâu."));
+                    break;
+                case "Lore_F3Order":
+                    AddLore("lore_f3_order", "Biên bản chốt chặn T3: Tổ bảo vệ kéo bàn ghế chặn Thang A tầng 3 vì dưới tầng 2 tụi nhiễm bệnh đông quá.");
+                    EnqueueOnce("lore_f3_dlg",
+                        new VCLDialogueLine("Thiên", "Vậy là chính mấy chú bảo vệ chặn Thang A để giữ tầng trên. Đi đường vòng Thang B thôi em."));
+                    break;
+                case "Lore_B1Card":
+                    AddLore("lore_b1_card", "Thẻ bảo trì Hầm B1: Dốc thoát hướng Đông nối thẳng ra đường Nguyễn Việt Hồng; phòng máy phát có can 5L & ống hút.");
+                    EnqueueOnce("lore_b1_dlg",
+                        new VCLDialogueLine("Mỹ", "Có sơ đồ dốc thoát phía Đông rồi anh! Đổ đủ xăng ô H08 là phóng lên thẳng được!"));
                     break;
                 case "Mop0405":
                     EnqueueOnce("prop_mop0405",
@@ -594,6 +646,16 @@ namespace VungCachLy.Core
             return false;
         }
 
+        void AddLore(string key, string note)
+        {
+            if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(note)) return;
+            if (loreKeys.Add(key))
+            {
+                CollectedLore.Add(key);
+                AddJournalNote(key, note);
+            }
+        }
+
         void AddJournalNote(string key, string note)
         {
             if (string.IsNullOrEmpty(note)) return;
@@ -640,6 +702,9 @@ namespace VungCachLy.Core
                 hornTriggered = HornTriggered,
                 gasFilled = GasFilled,
                 bridgeCleared = BridgeCleared,
+                hasFloor5Fuse = HasFloor5Fuse,
+                floor5PowerRestored = Floor5PowerRestored,
+                collectedLore = new List<string>(CollectedLore),
                 journalNotes = new List<string>(JournalNotes),
             };
         }
@@ -677,6 +742,18 @@ namespace VungCachLy.Core
             HornTriggered = data.hornTriggered;
             GasFilled = data.gasFilled;
             BridgeCleared = data.bridgeCleared;
+            HasFloor5Fuse = data.hasFloor5Fuse;
+            Floor5PowerRestored = data.floor5PowerRestored;
+            CollectedLore.Clear();
+            loreKeys.Clear();
+            if (data.collectedLore != null)
+            {
+                for (int i = 0; i < data.collectedLore.Count; i++)
+                {
+                    string lk = data.collectedLore[i];
+                    if (!string.IsNullOrEmpty(lk) && loreKeys.Add(lk)) CollectedLore.Add(lk);
+                }
+            }
             JournalNotes.Clear();
             journalKeys.Clear();
             if (data.journalNotes != null)

@@ -13,6 +13,72 @@ namespace VungCachLy.Core
         Downed
     }
 
+    public enum VCLInfectedArchetype
+    {
+        Walker,
+        Runner,
+        WorkerBrute,
+        Stalker
+    }
+
+    public enum VCLMeleeStrikeType
+    {
+        Light,
+        Heavy,
+        Shove,
+        StealthBackstab
+    }
+
+    public sealed class VCLInfectedProfile
+    {
+        public VCLInfectedArchetype Archetype { get; }
+        public string VietnameseName { get; }
+        public float MaxHp { get; }
+        public float StaggerThreshold { get; }
+        public float MoveSpeedMult { get; }
+        public float ChaseSpeedMult { get; }
+        public float BiteDamage { get; }
+        public float VisionMult { get; }
+        public float BleedChance { get; }
+        public float GrabChance { get; }
+
+        public VCLInfectedProfile(
+            VCLInfectedArchetype archetype,
+            string vnName,
+            float maxHp,
+            float staggerThreshold,
+            float moveMult,
+            float chaseMult,
+            float biteDamage,
+            float visionMult,
+            float bleedChance,
+            float grabChance)
+        {
+            Archetype = archetype;
+            VietnameseName = vnName;
+            MaxHp = maxHp;
+            StaggerThreshold = staggerThreshold;
+            MoveSpeedMult = moveMult;
+            ChaseSpeedMult = chaseMult;
+            BiteDamage = biteDamage;
+            VisionMult = visionMult;
+            BleedChance = bleedChance;
+            GrabChance = grabChance;
+        }
+
+        public static VCLInfectedProfile ForArchetype(VCLInfectedArchetype archetype) => archetype switch
+        {
+            VCLInfectedArchetype.Runner => new VCLInfectedProfile(
+                archetype, "Kẻ nhiễm bệnh chạy nhanh", 60f, 32f, 1.25f, 1.48f, 20f, 1.15f, 0.35f, 0.25f),
+            VCLInfectedArchetype.WorkerBrute => new VCLInfectedProfile(
+                archetype, "Kẻ nhiễm bệnh bảo hộ (nặng)", 145f, 75f, 0.85f, 0.92f, 36f, 0.95f, 0.45f, 0.30f),
+            VCLInfectedArchetype.Stalker => new VCLInfectedProfile(
+                archetype, "Kẻ nhiễm bệnh rình mò", 75f, 40f, 0.95f, 1.22f, 26f, 1.25f, 0.50f, 0.40f),
+            _ => new VCLInfectedProfile(
+                VCLInfectedArchetype.Walker, "Kẻ nhiễm bệnh lang thang", 85f, 45f, 1.0f, 1.0f, 28f, 1.0f, 0.25f, 0.22f),
+        };
+    }
+
     public readonly struct VCLHitOutcome
     {
         public readonly float DamageApplied;
@@ -42,6 +108,8 @@ namespace VungCachLy.Core
         public const float MotorbikeAlarmNoise = 22.0f;
         public const float SiphonNoise = 7.5f;
         public const float BeerCanNoise = 14.0f;
+        public const float GlassBottleNoise = 18.0f;
+        public const float CoverVisionMultiplier = 0.40f;
 
         public static float GetMoveNoiseRadius(bool crouching, bool sprinting, float planarSpeed)
         {
@@ -53,8 +121,8 @@ namespace VungCachLy.Core
     }
 
     /// <summary>
-    /// Pure C# combat & stealth AI state machine for Chapter 1 zombies.
-    /// Encodes noise reaction, flashlight/blackout vision scaling, stagger, and infection rule.
+    /// Pure C# combat & stealth AI state machine for Chapter 1 infected (tụi nhiễm bệnh).
+    /// Encodes noise reaction, flashlight/blackout/cover vision scaling, archetypes, heavy/shove/stealth strikes, stagger, and infection rule.
     /// </summary>
     public sealed class VCLZombieBrain
     {
@@ -62,6 +130,8 @@ namespace VungCachLy.Core
         public const float AlertDuration = 3.5f;
         public const float PostAlertInvestigateDuration = 4.0f;
 
+        public VCLInfectedArchetype Archetype { get; }
+        public VCLInfectedProfile Profile { get; }
         public VCLZombieState State { get; private set; } = VCLZombieState.Idle;
         public float Hp { get; private set; }
         public float MaxHp { get; }
@@ -75,13 +145,31 @@ namespace VungCachLy.Core
         public bool HasNoiseTarget { get; private set; }
         public bool IsHighPriorityTarget { get; private set; }
         public float AttackRange { get; } = 1.35f;
-        public float BiteDamage { get; } = 28f;
+        public float BiteDamage { get; }
 
         public VCLZombieBrain(float maxHp = 85f, float staggerThreshold = 45f)
+            : this(VCLInfectedArchetype.Walker, maxHp, staggerThreshold, 28f)
         {
+        }
+
+        public VCLZombieBrain(VCLInfectedArchetype archetype)
+        {
+            Archetype = archetype;
+            Profile = VCLInfectedProfile.ForArchetype(archetype);
+            MaxHp = Profile.MaxHp;
+            Hp = MaxHp;
+            StaggerThreshold = Profile.StaggerThreshold;
+            BiteDamage = Profile.BiteDamage;
+        }
+
+        VCLZombieBrain(VCLInfectedArchetype archetype, float maxHp, float staggerThreshold, float biteDamage)
+        {
+            Archetype = archetype;
+            Profile = VCLInfectedProfile.ForArchetype(archetype);
             MaxHp = maxHp;
             Hp = maxHp;
             StaggerThreshold = staggerThreshold;
+            BiteDamage = biteDamage;
         }
 
         public static bool EvaluateNoiseHeard(float noiseRadius, float distance)
@@ -95,6 +183,14 @@ namespace VungCachLy.Core
         {
             if (isBlackout) return playerFlashlightOnTarget ? 11.5f : 3.2f;
             return playerFlashlightOnTarget ? 12.5f : 8.5f;
+        }
+
+        public static float ComputeVisionRange(bool isBlackout, bool playerFlashlightOnTarget, bool playerCrouching, bool playerInCover, float archetypeMult = 1f)
+        {
+            float baseRange = ComputeVisionRange(isBlackout, playerFlashlightOnTarget) * Math.Max(0.25f, archetypeMult);
+            if (playerCrouching) baseRange *= 0.78f;
+            if (playerInCover) baseRange *= VCLStealthRules.CoverVisionMultiplier;
+            return baseRange;
         }
 
         public bool OnHearNoise(float noiseX, float noiseZ, float noiseRadius, float distance, bool highPriority = false, float distanceToPlayer = 99f)
@@ -139,7 +235,7 @@ namespace VungCachLy.Core
             if (seesPlayer)
             {
                 if (IsHighPriorityTarget && State == VCLZombieState.Investigate && distanceToPlayer > 3.2f)
-                    return; // Strong alarm/beer distraction buys a stealth window!
+                    return; // Strong alarm/beer/glass distraction buys a stealth window!
                 IsHighPriorityTarget = false;
                 AlertLevel = 1f;
                 State = distanceToPlayer <= AttackRange ? VCLZombieState.Attack : VCLZombieState.Chase;
@@ -202,27 +298,67 @@ namespace VungCachLy.Core
 
         public VCLHitOutcome ReceiveMeleeHit(VCLWeaponSpec weapon, VCLInventoryState attackerInv)
         {
+            return ReceiveMeleeHit(weapon, attackerInv, VCLMeleeStrikeType.Light);
+        }
+
+        public VCLHitOutcome ReceiveMeleeHit(VCLWeaponSpec weapon, VCLInventoryState attackerInv, VCLMeleeStrikeType strikeType)
+        {
             if (State == VCLZombieState.Downed || weapon == null)
                 return new VCLHitOutcome(0f, 0f, false, false, false, 0f);
 
             float dmg = weapon.Damage;
+            float stagger = weapon.Stagger;
+            float knockback = weapon.Knockback;
+            float noise = weapon.NoiseRadius;
+            int durCost = 1;
+            bool forceStagger = false;
+
+            switch (strikeType)
+            {
+                case VCLMeleeStrikeType.Heavy:
+                    dmg *= 1.55f;
+                    stagger *= 1.80f;
+                    knockback *= 1.60f;
+                    noise *= 1.35f;
+                    durCost = 2;
+                    break;
+                case VCLMeleeStrikeType.Shove:
+                    dmg = 6f;
+                    stagger = 55f;
+                    knockback = Math.Max(knockback, 4.4f);
+                    noise = Math.Max(3.5f, noise * 0.6f);
+                    durCost = 0;
+                    forceStagger = true;
+                    break;
+                case VCLMeleeStrikeType.StealthBackstab:
+                    if (State == VCLZombieState.Idle || State == VCLZombieState.Investigate)
+                    {
+                        dmg *= 2.20f;
+                        stagger = Math.Max(stagger, StaggerThreshold);
+                        noise *= 0.50f;
+                        forceStagger = true;
+                    }
+                    break;
+            }
+
             Hp = Math.Max(0f, Hp - dmg);
-            bool broke = attackerInv != null && attackerInv.ConsumeWeaponDurability(1);
+            bool broke = durCost > 0 && attackerInv != null && attackerInv.ConsumeWeaponDurability(durCost);
 
             if (Hp <= 0f)
             {
                 State = VCLZombieState.Downed;
                 HasNoiseTarget = false;
                 IsHighPriorityTarget = false;
-                return new VCLHitOutcome(dmg, weapon.Knockback, true, true, broke, weapon.NoiseRadius);
+                return new VCLHitOutcome(dmg, knockback, true, true, broke, noise);
             }
 
-            StaggerAccum += weapon.Stagger;
-            bool staggered = StaggerAccum >= StaggerThreshold;
+            StaggerAccum += stagger;
+            bool staggered = forceStagger || StaggerAccum >= StaggerThreshold;
             if (staggered)
             {
                 State = VCLZombieState.Staggered;
-                StaggerTimer = weapon.Id == VCLWeaponId.BinhPCCC ? 2.1f : 1.4f;
+                float baseDur = weapon.Id == VCLWeaponId.BinhPCCC ? 2.1f : 1.4f;
+                StaggerTimer = strikeType == VCLMeleeStrikeType.Heavy ? baseDur + 0.5f : baseDur;
                 StaggerAccum = 0f;
             }
             else
@@ -232,7 +368,7 @@ namespace VungCachLy.Core
                 AlertLevel = 1f;
                 IsHighPriorityTarget = false;
             }
-            return new VCLHitOutcome(dmg, weapon.Knockback, staggered, false, broke, weapon.NoiseRadius);
+            return new VCLHitOutcome(dmg, knockback, staggered, false, broke, noise);
         }
 
         public void RestoreSnapshot(
@@ -272,7 +408,7 @@ namespace VungCachLy.Core
             IsHighPriorityTarget = isHighPriorityTarget;
         }
 
-        /// <summary>Core lore rule taught in Room 0405: deep zombie bite is irreversible in Chapter 1.</summary>
+        /// <summary>Core lore rule taught in Room 0405: deep infected bite is irreversible in Chapter 1.</summary>
         public static bool IsBiteFatalByLore(bool deepBite) => deepBite;
     }
 }

@@ -4,7 +4,9 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using VungCachLy.Audio;
+using VungCachLy.Core;
 using VungCachLy.UI;
 
 namespace VungCachLy.Editor
@@ -136,6 +138,9 @@ namespace VungCachLy.Editor
             var rain = rig.AddComponent<VCLRainSystem>();
             rain.floorY = 16.435f;
 
+            // Box-Projected interior Reflection Probes per AGENTS.md (blendDistance <= 0.5 * minBoxDim)
+            InstallReflectionProbes(rig.transform);
+
             // Create fill spots BEFORE capturing interiorLights so blackout dims them cleanly!
             AddFillSpot(rig.transform, "IT_DeskWarmFill", new Vector3(-4.70f, 18.22f, 16.58f), Quaternion.Euler(78, 0, 0), 1.4f, 3.0f, new Color(1f, 0.87f, 0.72f));
             AddFillSpot(rig.transform, "BalconyCoolBounce", new Vector3(0.45f, 18.2f, 20.6f), Quaternion.Euler(22, -90, 0), 1.6f, 7.5f, new Color(0.68f, 0.82f, 0.96f));
@@ -214,16 +219,16 @@ namespace VungCachLy.Editor
             zRoot.SetParent(root.transform, false);
 
             // Rigged Zombie GLB archetypes across Floor 6, Room 0405, Floor 3 Flooded Detour, and Basement B1
-            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_Floor6", "", ZombieResidentGlb, new Vector3(-7.6f, 16.44f, 6.2f), new[] { new Vector3(-7.6f, 16.44f, 3.5f), new Vector3(-7.6f, 16.44f, 10.5f) }));
-            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_0405", "0405", ZombieResidentGlb, new Vector3(-2.6f, 10.32f, 2.2f), new[] { new Vector3(-3.4f, 10.32f, 2.0f), new Vector3(-1.8f, 10.32f, 2.8f) }));
+            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_Floor6", "", ZombieResidentGlb, new Vector3(-7.6f, 16.44f, 6.2f), new[] { new Vector3(-7.6f, 16.44f, 3.5f), new Vector3(-7.6f, 16.44f, 10.5f) }, VCLInfectedArchetype.Walker));
+            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_0405", "0405", ZombieResidentGlb, new Vector3(-2.6f, 10.32f, 2.2f), new[] { new Vector3(-3.4f, 10.32f, 2.0f), new Vector3(-1.8f, 10.32f, 2.8f) }, VCLInfectedArchetype.Stalker));
             // Floor 3 Zombie-Flooded Stair A Detour encounter (forces detour across Floor 3 hallway -> Stair B)
-            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_F3_Horde1", "f3_horde", ZombieOfficeGlb, new Vector3(-6.4f, 7.25f, -3.4f), new[] { new Vector3(-7.2f, 7.25f, -3.2f), new Vector3(-5.5f, 7.25f, -3.6f) }));
-            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_F3_Hall", "f3_hall", ZombieWorkerGlb, new Vector3(-7.6f, 7.25f, 5.2f), new[] { new Vector3(-7.6f, 7.25f, 2.0f), new Vector3(-7.6f, 7.25f, 11.5f) }));
-            // Basement B1 patrolling pack (4 zombies)
-            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_B1_1", "b1_1", ZombieOfficeGlb, new Vector3(-2.0f, -3.40f, -1.8f), new[] { new Vector3(-4.5f, -3.40f, -1.8f), new Vector3(3.0f, -3.40f, -1.8f) }));
-            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_B1_2", "b1_2", ZombieWorkerGlb, new Vector3(6.8f, -3.40f, -1.5f), new[] { new Vector3(6.8f, -3.40f, -4.5f), new Vector3(10.0f, -3.40f, -1.5f) }));
-            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_B1_3", "b1_3", ZombieResidentGlb, new Vector3(-2.5f, -3.40f, 8.2f), new[] { new Vector3(-6.0f, -3.40f, 8.2f), new Vector3(1.2f, -3.40f, 9.6f) }));
-            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_B1_4", "b1_4", ZombieWorkerGlb, new Vector3(9.4f, -3.40f, 4.0f), new[] { new Vector3(9.4f, -3.40f, 0.0f), new Vector3(4.0f, -3.40f, 6.2f) }));
+            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_F3_Horde1", "f3_horde", ZombieOfficeGlb, new Vector3(-6.4f, 7.25f, -3.4f), new[] { new Vector3(-7.2f, 7.25f, -3.2f), new Vector3(-5.5f, 7.25f, -3.6f) }, VCLInfectedArchetype.Runner));
+            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_F3_Hall", "f3_hall", ZombieWorkerGlb, new Vector3(-7.6f, 7.25f, 5.2f), new[] { new Vector3(-7.6f, 7.25f, 2.0f), new Vector3(-7.6f, 7.25f, 11.5f) }, VCLInfectedArchetype.WorkerBrute));
+            // Basement B1 patrolling pack (4 infected across distinct archetypes)
+            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_B1_1", "b1_1", ZombieOfficeGlb, new Vector3(-2.0f, -3.40f, -1.8f), new[] { new Vector3(-4.5f, -3.40f, -1.8f), new Vector3(3.0f, -3.40f, -1.8f) }, VCLInfectedArchetype.Walker));
+            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_B1_2", "b1_2", ZombieWorkerGlb, new Vector3(6.8f, -3.40f, -1.5f), new[] { new Vector3(6.8f, -3.40f, -4.5f), new Vector3(10.0f, -3.40f, -1.5f) }, VCLInfectedArchetype.WorkerBrute));
+            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_B1_3", "b1_3", ZombieResidentGlb, new Vector3(-2.5f, -3.40f, 8.2f), new[] { new Vector3(-6.0f, -3.40f, 8.2f), new Vector3(1.2f, -3.40f, 9.6f) }, VCLInfectedArchetype.Stalker));
+            slice.zombies.Add(SpawnRiggedZombie(zRoot, "Zombie_B1_4", "b1_4", ZombieWorkerGlb, new Vector3(9.4f, -3.40f, 4.0f), new[] { new Vector3(9.4f, -3.40f, 0.0f), new Vector3(4.0f, -3.40f, 6.2f) }, VCLInfectedArchetype.Runner));
 
             // Stage Bà Sáu outside Door 0603 for Peephole beat (hidden until C1_A02)
             var oldBaSau = root.transform.Find("VCL_BaSau_NPC");
@@ -243,10 +248,10 @@ namespace VungCachLy.Editor
             EditorSceneManager.MarkSceneDirty(session.gameObject.scene);
             EditorSceneManager.SaveScene(session.gameObject.scene);
             PrefabUtility.SaveAsPrefabAsset(session.gameObject, "Assets/VungCachLy/Prefabs/ChapterOne.prefab");
-            Debug.Log("[VCLHomeVisualUpgrade] Đã dựng trọn chặng 0603 → Tầng 6 → 0405 → Tầng 3 vòng Thang B → Hầm B1 với 8 zombie rigged.");
+            Debug.Log("[VCLHomeVisualUpgrade] Đã dựng trọn chặng 0603 → Tầng 6 → 0405 → Tầng 3 vòng Thang B → Hầm B1 với 8 kẻ nhiễm bệnh rigged.");
         }
 
-        static VCLZombieController SpawnRiggedZombie(Transform parent, string name, string tag, string glbPath, Vector3 pos, Vector3[] patrol)
+        static VCLZombieController SpawnRiggedZombie(Transform parent, string name, string tag, string glbPath, Vector3 pos, Vector3[] patrol, VCLInfectedArchetype archetype = VCLInfectedArchetype.Walker)
         {
             var go = new GameObject(name);
             go.layer = 9; // Zombie layer
@@ -271,8 +276,34 @@ namespace VungCachLy.Editor
 
             var z = go.AddComponent<VCLZombieController>();
             z.storyTag = tag;
+            z.archetype = archetype;
             z.patrolPoints = patrol;
             return z;
+        }
+
+        static void InstallReflectionProbes(Transform rigTransform)
+        {
+            CreateBoxProbe(rigTransform, "Probe_Home0603", new Vector3(-3.3f, 17.85f, 19.8f), new Vector3(7.6f, 3.2f, 8.6f), 0.7f);
+            CreateBoxProbe(rigTransform, "Probe_HallwayF6", new Vector3(-7.6f, 17.85f, 10.5f), new Vector3(3.0f, 3.2f, 24.0f), 0.8f);
+            CreateBoxProbe(rigTransform, "Probe_Room0405", new Vector3(-2.6f, 11.75f, 2.2f), new Vector3(7.0f, 3.2f, 7.6f), 0.7f);
+            CreateBoxProbe(rigTransform, "Probe_BasementB1", new Vector3(2.0f, -1.75f, 2.0f), new Vector3(22.0f, 3.8f, 18.0f), 1.0f);
+        }
+
+        static void CreateBoxProbe(Transform parent, string name, Vector3 pos, Vector3 boxSize, float blendDistance)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Baked;
+            probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+            probe.boxProjection = true;
+            probe.size = boxSize;
+            probe.center = Vector3.zero;
+            probe.blendDistance = Mathf.Min(blendDistance, 0.5f * Mathf.Min(boxSize.x, Mathf.Min(boxSize.y, boxSize.z)));
+            probe.resolution = 128;
+            probe.intensity = 0.9f;
+            probe.importance = 1;
         }
 
         static Renderer CreatePlanarOverlay(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
@@ -291,7 +322,9 @@ namespace VungCachLy.Editor
 
         static void AttachRuntimeSystems(GameObject root)
         {
-            if (!root.GetComponent<VCLAudioManager>()) root.AddComponent<VCLAudioManager>();
+            var audio = root.GetComponent<VCLAudioManager>();
+            if (!audio) audio = root.AddComponent<VCLAudioManager>();
+            BakeAudioClipBank(audio);
             if (!root.GetComponent<VCLAmbientDirector>()) root.AddComponent<VCLAmbientDirector>();
             if (!root.GetComponent<VCLSaveManager>()) root.AddComponent<VCLSaveManager>();
             if (!root.GetComponent<VCLPostFXDirector>()) root.AddComponent<VCLPostFXDirector>();
@@ -300,6 +333,45 @@ namespace VungCachLy.Editor
             if (!root.GetComponent<VCLCompanionAI>()) root.AddComponent<VCLCompanionAI>();
             if (!root.GetComponent<VCLChapter1VerticalSlice>()) root.AddComponent<VCLChapter1VerticalSlice>();
             if (!root.GetComponent<VCLUIManager>()) root.AddComponent<VCLUIManager>();
+            if (!root.GetComponent<VCLTouchControls>()) root.AddComponent<VCLTouchControls>();
+        }
+
+        static void BakeAudioClipBank(VCLAudioManager audio)
+        {
+            if (!audio) return;
+            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/VungCachLy/Audio" });
+            if (guids == null || guids.Length == 0) return;
+
+            var paths = guids
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => !string.IsNullOrEmpty(p))
+                .Select(p => p.Replace('\\', '/'))
+                .OrderBy(p => p.StartsWith("Assets/VungCachLy/Audio/Home/", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            var grouped = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<AudioClip>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in paths)
+            {
+                string stem = Path.GetFileNameWithoutExtension(p);
+                if (string.IsNullOrEmpty(stem)) continue;
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(p);
+                if (!clip) continue;
+                string key = stem.ToLowerInvariant();
+                if (!grouped.TryGetValue(key, out var list))
+                {
+                    list = new System.Collections.Generic.List<AudioClip>();
+                    grouped[key] = list;
+                }
+                if (!list.Contains(clip)) list.Add(clip);
+            }
+
+            audio.clipBank.Clear();
+            foreach (var kv in grouped.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                audio.clipBank.Add(new VCLAudioClipEntry { eventId = kv.Key, clips = kv.Value.ToArray() });
+            }
+            EditorUtility.SetDirty(audio);
         }
 
         static Material MakePbrMat(string matName, string texPrefix, Vector2 tiling, float smoothness)

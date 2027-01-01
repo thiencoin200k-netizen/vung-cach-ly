@@ -17,6 +17,7 @@ namespace VungCachLy
         public float maxCatchupDistance = 5.5f;
         public bool IsAIActive => aiActive;
         public VCLPlayer CompanionPlayer => companion;
+        public VCLCompanionOrder CurrentOrder { get; private set; } = VCLCompanionOrder.FollowClose;
 
         VCLPlayer companion;
         Light companionFlashlight;
@@ -24,7 +25,23 @@ namespace VungCachLy
         bool aiActive;
         bool verificationMode;
         float nextWarningTime;
+        float nextShareTime;
         float stuckTimer;
+
+        public void SetOrder(VCLCompanionOrder order) { CurrentOrder = order; }
+
+        public string GetOrderLabel() => CurrentOrder switch
+        {
+            VCLCompanionOrder.HoldStealth => "Giữ vị trí & ẩn nấp",
+            VCLCompanionOrder.CoverAndAlert => "Yểm trợ & cảnh giới",
+            _ => "Đi sát bảo vệ"
+        };
+
+        public void CycleOrder(VCLSession session = null)
+        {
+            CurrentOrder = (VCLCompanionOrder)(((int)CurrentOrder + 1) % 3);
+            session?.ShowMessage("Mỹ: Em chuyển sang chế độ \"" + GetOrderLabel() + "\" nha anh!");
+        }
 
         void Awake()
         {
@@ -76,17 +93,54 @@ namespace VungCachLy
             }
             if (!aiActive || !companion || !session.Players.TryGetValue(1, out var lead) || !lead) return;
 
-            // 1. Stealth crouch sync
-            companion.crouching = lead.crouching && !lead.IsDowned;
+            // 1. Stealth crouch sync (HoldStealth forces crouch)
+            companion.crouching = (CurrentOrder == VCLCompanionOrder.HoldStealth) || (lead.crouching && !lead.IsDowned);
 
-            // 2. Flashlight sync during blackout
+            // 2. Flashlight sync during blackout (off during HoldStealth)
             if (cachedAtmo == null) cachedAtmo = FindAnyObjectByType<VCLAtmosphereController>();
-            UpdateCompanionFlashlight(cachedAtmo != null && cachedAtmo.blackout && cachedAtmo.flashlightOn);
+            UpdateCompanionFlashlight(CurrentOrder != VCLCompanionOrder.HoldStealth && cachedAtmo != null && cachedAtmo.blackout && cachedAtmo.flashlightOn);
 
             // 3. Zombie proximity warning leveraging Mỹ's HearingBonus
             CheckZombieProximityWarning(session, lead);
 
-            // 4. Priority: Revive downed Thiên
+            // 4. Priority: Rescue grabbed Thiên with immediate shove!
+            if (lead.IsGrabbed)
+            {
+                Vector3 toLead = lead.transform.position - companion.transform.position;
+                toLead.y = 0f;
+                if (toLead.magnitude > 1.9f)
+                {
+                    Vector3 steerDir = SteerAroundObstacles(companion.transform.position, toLead.normalized);
+                    companion.yaw = Mathf.Atan2(steerDir.x, steerDir.z) * Mathf.Rad2Deg;
+                    companion.intent = Vector2.up;
+                    companion.sprint = true;
+                }
+                else
+                {
+                    lead.ReleaseGrab(true);
+                    session.ShowMessage("Mỹ: Tránh xa anh Thiên ra! Em đẩy nó rồi anh ơi!");
+                }
+                companion.lastInputTime = Time.unscaledTime;
+                return;
+            }
+
+            // 5. Priority: Share bandage/water if Thiên is critically injured or bleeding
+            if ((lead.IsBleeding || lead.hp < 35f) && Time.time >= nextShareTime && Vector3.Distance(companion.transform.position, lead.transform.position) < 3.6f)
+            {
+                nextShareTime = Time.time + 28f;
+                if (lead.Inventory.GetItemCount(VCLItemId.BangGac) == 0)
+                {
+                    lead.Inventory.AddItem(VCLItemId.BangGac, 1);
+                    session.ShowMessage("Mỹ: Anh cầm cuộn băng gạc dự phòng của em nè — bấm [N] băng lại liền đi anh!");
+                }
+                else if (lead.stamina < 25f && lead.Inventory.GetItemCount(VCLItemId.NuocUong) == 0)
+                {
+                    lead.Inventory.AddItem(VCLItemId.NuocUong, 1);
+                    session.ShowMessage("Mỹ: Anh uống miếng nước cho lại sức đi anh!");
+                }
+            }
+
+            // 6. Priority: Revive downed Thiên
             if (lead.IsDowned)
             {
                 Vector3 toLead = lead.transform.position - companion.transform.position;
@@ -115,11 +169,19 @@ namespace VungCachLy
                 return;
             }
 
-            // 5. Follow Thiên with obstacle steering & floor warp safety
+            // HoldStealth holds position unless Thiên goes very far (> 14m)
             Vector3 delta = lead.transform.position - companion.transform.position;
             float dy = Mathf.Abs(delta.y);
             delta.y = 0f;
             float dist = delta.magnitude;
+
+            if (CurrentOrder == VCLCompanionOrder.HoldStealth && dist < 14f && dy < 3.5f)
+            {
+                companion.intent = Vector2.zero;
+                companion.sprint = false;
+                companion.lastInputTime = Time.unscaledTime;
+                return;
+            }
 
             if (dist > 18f || (dy > 4.2f && dist > 8f))
             {
@@ -132,7 +194,8 @@ namespace VungCachLy
             }
             else stuckTimer = 0f;
 
-            if (dist > followDistance)
+            float desiredFollow = CurrentOrder == VCLCompanionOrder.CoverAndAlert ? 3.2f : followDistance;
+            if (dist > desiredFollow)
             {
                 Vector3 dir = SteerAroundObstacles(companion.transform.position, delta.normalized);
                 companion.yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
@@ -143,7 +206,7 @@ namespace VungCachLy
             {
                 companion.intent = Vector2.zero;
                 companion.sprint = false;
-                companion.yaw = Mathf.LerpAngle(companion.yaw, lead.yaw + 18f, Time.deltaTime * 2f);
+                companion.yaw = Mathf.LerpAngle(companion.yaw, lead.yaw + (CurrentOrder == VCLCompanionOrder.CoverAndAlert ? 165f : 18f), Time.deltaTime * 2f);
             }
             companion.lastInputTime = Time.unscaledTime;
         }

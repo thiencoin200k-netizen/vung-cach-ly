@@ -41,6 +41,7 @@ namespace VungCachLy
         public event Action<VCLEndingStats> OnVerticalSliceCompleted;
 
         bool verificationMode;
+        bool touchInteractHeld;
         string activeHoldId = "";
         float holdElapsed;
         Vector3 lastCheckpointPos = new Vector3(-4.95f, 16.5f, 20.52f);
@@ -51,6 +52,8 @@ namespace VungCachLy
         VCLAtmosphereController cachedAtmo;
         VCLPostFXDirector cachedPostFx;
         VCLSaveManager cachedSave;
+
+        public void SetTouchInteractHeld(bool held) { touchInteractHeld = held; }
 
         void Awake()
         {
@@ -82,21 +85,28 @@ namespace VungCachLy
                 new SliceInteractable { id = "PhotoFrame", prompt = "Xem khung ảnh kỷ niệm Ninh Kiều", position = new Vector3(-3.8f, 17.5f, 20.6f), radius = 1.5f },
                 new SliceInteractable { id = "Peephole0603", prompt = "Soi mắt thần cửa chính", position = new Vector3(-6.45f, 17.95f, 21.25f), radius = 1.6f },
                 new SliceInteractable { id = "CastIronPan", prompt = "Lấy Chảo gang (choáng mạnh · ồn 9 m)", position = new Vector3(-2.85f, 17.35f, 23.4f), radius = 1.6f },
+                new SliceInteractable { id = "Lore_0603Notice", prompt = "Đọc Thông báo BQL Hiên Nam", position = new Vector3(-5.2f, 17.4f, 22.4f), radius = 1.5f },
+                new SliceInteractable { id = "Apt0603Supplies", prompt = "Gom vải sạch, cồn y tế & chai rỗng chế tạo", position = new Vector3(-1.8f, 17.3f, 23.5f), radius = 1.6f },
 
                 // Floor 6 Hallway storytelling props
                 new SliceInteractable { id = "Door0601Note", prompt = "Đọc giấy dán cửa căn 0601", position = new Vector3(-7.2f, 17.5f, 12.2f), radius = 1.6f },
+                new SliceInteractable { id = "Lore_0601Msg", prompt = "Nhặt giấy nhắn cửa 0601", position = new Vector3(-7.6f, 17.4f, 11.4f), radius = 1.5f },
                 new SliceInteractable { id = "Door0602Locked", prompt = "Kiểm tra cửa căn 0602", position = new Vector3(-7.2f, 17.5f, 16.8f), radius = 1.6f },
                 new SliceInteractable { id = "HallwaySuitcase", prompt = "Kiểm tra vali bỏ lại sảnh thang máy", position = new Vector3(-6.8f, 17.0f, 7.6f), radius = 1.7f },
 
-                // Floor 5 Stairwell Breaker + Crowbar & AA Battery
-                new SliceInteractable { id = "Floor5Breaker", prompt = "Kiểm tra tủ điện tầng 5 & lấy Xà beng", position = new Vector3(-6.2f, 13.8f, -1.8f), radius = 2.0f },
+                // Floor 5 Stairwell Breaker + Spare Fuse Puzzle + Crowbar & AA Battery
+                new SliceInteractable { id = "Floor5SpareFuse", prompt = "Tìm Cầu chì 30A & Sổ trực bảo vệ T5", position = new Vector3(-7.8f, 13.7f, -4.4f), radius = 1.9f },
+                new SliceInteractable { id = "Floor5Breaker", prompt = "Kiểm tra tủ điện tầng 5 / Lắp cầu chì 30A", position = new Vector3(-6.2f, 13.8f, -1.8f), radius = 2.0f },
 
                 // Floor 4 Room 0405 (Y ≈ 10.30)
                 new SliceInteractable { id = "Mop0405", prompt = "Nhặt Cây lau nhà inox (tầm xa 2.0 m)", position = new Vector3(-0.8f, 11.0f, 1.4f), radius = 1.8f },
                 new SliceInteractable { id = "Medkit0405", prompt = "Nhặt Hộp sơ cứu & Nước suối trên bàn 0405", position = new Vector3(0.5f, 11.1f, 2.2f), radius = 1.8f },
+                new SliceInteractable { id = "Lore_0405Diary", prompt = "Đọc ghi chú nạn nhân căn 0405", position = new Vector3(-2.1f, 11.0f, 2.6f), radius = 1.7f },
 
                 // Floor 3 Zombie-Flooded Stair A Barricade -> Detour across Floor 3 Hallway -> Stair B (Y ≈ 7.25)
                 new SliceInteractable { id = "Floor3Barricade", prompt = "Kiểm tra rào chắn Thang A (ngập tụi nhiễm bệnh bên dưới)", position = new Vector3(-6.2f, 7.9f, -1.6f), radius = 2.4f },
+                new SliceInteractable { id = "Lore_F3Order", prompt = "Đọc biên bản chốt chặn Tầng 3", position = new Vector3(-8.2f, 7.8f, 1.8f), radius = 1.8f },
+                new SliceInteractable { id = "F3MaintenanceKit", prompt = "Lục thùng đồ bảo trì T3 (băng keo & sắt vụn)", position = new Vector3(-10.8f, 7.7f, 8.2f), radius = 1.9f },
                 new SliceInteractable { id = "Floor3FireCabinet", prompt = "Mở tủ PCCC tầng 3 lấy Bình chữa cháy", position = new Vector3(-9.4f, 8.0f, 5.2f), radius = 1.9f, holdSeconds = 0.8f },
                 new SliceInteractable { id = "StairBDoor03", prompt = "Mở chốt cửa Thang bộ B (vòng tránh Tầng 3)", position = new Vector3(-12.6f, 7.9f, 12.0f), radius = 2.2f, holdSeconds = 1.6f },
 
@@ -108,6 +118,8 @@ namespace VungCachLy
                 new SliceInteractable { id = "HeroBikeH08", prompt = "Kiểm tra / đổ xăng xe ô H08", position = new Vector3(3.2f, -2.5f, 2.5f), radius = 2.2f, holdSeconds = 1.5f },
                 new SliceInteractable { id = "GeneratorDoorB1", prompt = "Mở / cạy cửa phòng máy phát B1", position = new Vector3(-8.8f, -2.3f, 7.3f), radius = 2.0f, holdSeconds = 2.2f },
                 new SliceInteractable { id = "SiphonKit", prompt = "Nhặt Ống hút xăng & Can nhựa 5L trên kệ", position = new Vector3(-10.5f, -2.5f, 9.4f), radius = 2.0f },
+                new SliceInteractable { id = "Lore_B1Card", prompt = "Nhặt Thẻ bảo trì Hầm B1", position = new Vector3(-9.8f, -2.5f, 8.6f), radius = 1.8f },
+                new SliceInteractable { id = "B1ToolBench", prompt = "Nhặt băng keo, sắt vụn & chai rỗng B1", position = new Vector3(-11.2f, -2.5f, 6.4f), radius = 1.9f },
                 new SliceInteractable { id = "SiphonBike1", prompt = "Hút xăng xe máy đỏ (3.5s)", position = new Vector3(8.5f, -2.5f, -3.2f), radius = 2.1f, holdSeconds = 3.5f },
                 new SliceInteractable { id = "SiphonBike2", prompt = "Hút xăng xe máy trắng (3.5s)", position = new Vector3(-1.2f, -2.5f, 10.0f), radius = 2.1f, holdSeconds = 3.5f },
                 new SliceInteractable { id = "MotorbikeAlarm", prompt = "Kích hoạt còi chống trộm H07 (22 m)", position = new Vector3(-4.5f, -2.5f, 6.2f), radius = 2.0f },
@@ -159,7 +171,10 @@ namespace VungCachLy
                 SkippedRoom0405 = story != null && story.SkippedRoom0405Warning,
                 UsedMotorbikeAlarm = story != null && story.HornTriggered,
                 ItemsCollected = ItemsCollectedCount,
-                BeerCansThrown = localPlayer != null ? localPlayer.BeerCansThrown : 0
+                BeerCansThrown = localPlayer != null ? localPlayer.BeerCansThrown : 0,
+                LoreCollected = story != null ? story.CollectedLore.Count : 0,
+                LoreTotal = VCLChapterOneStateMachine.TotalLoreCount,
+                Floor5PowerRestored = story != null && story.Floor5PowerRestored
             };
         }
 
@@ -230,6 +245,12 @@ namespace VungCachLy
                 ambienceZone = "basement_b1";
             }
 
+            // Hiding alcoves: crouching behind Room 0405 partition, Floor 3 west alcove, or B1 pillar shadows
+            p.IsHiddenInCover = p.crouching && (
+                (pos.y > 9.0f && pos.y < 12.5f && pos.x < -1.5f && pos.z > 1.8f) ||
+                (pos.y > 6.2f && pos.y < 9.0f && pos.x < -9.0f && pos.z > 2.5f && pos.z < 9.5f) ||
+                (pos.y < -1.0f && (Mathf.Abs(pos.x - 1.5f) < 1.6f && Mathf.Abs(pos.z - 5.2f) < 1.8f || pos.x < -6.5f && pos.z < -1.5f)));
+
             // Compute danger tension for audio & post-FX directors
             float danger01 = ComputeDanger01(pos);
             VCLAudioManager.Instance?.SetAmbienceZone(ambienceZone, cachedAtmo != null && cachedAtmo.blackout, danger01);
@@ -257,7 +278,7 @@ namespace VungCachLy
                 return;
             }
 
-            // Nearest interactable using horizontal XZ distance + floor vertical band (prevents elevated Y=17.95 shrinking Peephole0603 radius!)
+            // Nearest interactable using horizontal XZ distance + floor vertical band
             SliceInteractable? nearest = null;
             float best = float.MaxValue;
             Vector2 posXZ = new Vector2(pos.x, pos.z);
@@ -290,7 +311,8 @@ namespace VungCachLy
             string keyLabel = required > 0.05f ? "Giữ E" : "E";
             string verbLabel = ResolveDynamicPrompt(item, story);
 
-            if (kb != null && kb.eKey.isPressed && !p.IsDowned)
+            bool interactHeld = (kb != null && kb.eKey.isPressed) || touchInteractHeld;
+            if (interactHeld && !p.IsDowned)
             {
                 if (activeHoldId != item.id) { activeHoldId = item.id; holdElapsed = 0f; }
                 holdElapsed += dt;
@@ -422,8 +444,35 @@ namespace VungCachLy
                     VCLAudioManager.Instance?.Play(VCLAudioCatalog.Pickup, p.transform.position);
                     session.ShowMessage("Đã chọn Chảo gang (choáng mạnh · tiếng ồn 9 m).");
                     break;
-                case "Floor5Breaker":
+                case "Apt0603Supplies":
                     if (collectedPickups.Add(id))
+                    {
+                        ItemsCollectedCount++;
+                        p.Inventory.AddItem(VCLItemId.VaiSach, 2);
+                        p.Inventory.AddItem(VCLItemId.ConYTe, 2);
+                        p.Inventory.AddItem(VCLItemId.ChaiRong, 1);
+                        VCLAudioManager.Instance?.Play(VCLAudioCatalog.Pickup, p.transform.position);
+                        session.ShowMessage("Nhặt nguyên liệu chế tạo: 2 Vải sạch, 2 Cồn y tế, 1 Chai rỗng! (Bấm [Tab] để chế tạo)");
+                    }
+                    break;
+                case "Floor5SpareFuse":
+                    if (collectedPickups.Add(id)) ItemsCollectedCount++;
+                    VCLAudioManager.Instance?.Play(VCLAudioCatalog.Pickup, p.transform.position);
+                    session.ShowMessage("Đã nhặt Cầu chì 30A & Sổ trực bảo vệ T5 (" + story.CollectedLore.Count + "/" + VCLChapterOneStateMachine.TotalLoreCount + " tài liệu)!");
+                    SaveFullCheckpoint(director);
+                    break;
+                case "Floor5Breaker":
+                    if (story.Floor5PowerRestored && collectedPickups.Add("Floor5FuseBonus"))
+                    {
+                        ItemsCollectedCount++;
+                        p.Inventory.AddItem(VCLItemId.BangGac, 1);
+                        p.Inventory.AddItem(VCLItemId.VaiSach, 1);
+                        p.Inventory.AddItem(VCLItemId.PinDuPhong, 1);
+                        VCLAudioManager.Instance?.Play(VCLAudioCatalog.BreakerPop, p.transform.position);
+                        session.ShowMessage("Khôi phục đèn sự cố tầng 5! Nhận thưởng: 1 Băng gạc, 1 Vải sạch, 1 Pin AA.");
+                        SaveFullCheckpoint(director);
+                    }
+                    else if (collectedPickups.Add(id))
                     {
                         ItemsCollectedCount++;
                         p.Inventory.SwapPrimaryWeapon(VCLWeaponId.XaBeng);
@@ -431,6 +480,39 @@ namespace VungCachLy
                         VCLAudioManager.Instance?.Play(VCLAudioCatalog.Pickup, p.transform.position);
                         session.ShowMessage("Nhặt Xà beng & Pin AA (+55%) cạnh tủ điện tầng 5!");
                         SaveFullCheckpoint(director);
+                    }
+                    break;
+                case "F3MaintenanceKit":
+                    if (collectedPickups.Add(id))
+                    {
+                        ItemsCollectedCount++;
+                        p.Inventory.AddItem(VCLItemId.BangKeo, 2);
+                        p.Inventory.AddItem(VCLItemId.SatVun, 2);
+                        VCLAudioManager.Instance?.Play(VCLAudioCatalog.Pickup, p.transform.position);
+                        session.ShowMessage("Nhặt đồ bảo trì T3: 2 Băng keo điện, 2 Sắt vụn (chế tạo sửa vũ khí / pin ghép)!");
+                    }
+                    break;
+                case "B1ToolBench":
+                    if (collectedPickups.Add(id))
+                    {
+                        ItemsCollectedCount++;
+                        p.Inventory.AddItem(VCLItemId.BangKeo, 1);
+                        p.Inventory.AddItem(VCLItemId.SatVun, 1);
+                        p.Inventory.AddItem(VCLItemId.ChaiRong, 2);
+                        p.Inventory.AddItem(VCLItemId.VaiSach, 1);
+                        VCLAudioManager.Instance?.Play(VCLAudioCatalog.Pickup, p.transform.position);
+                        session.ShowMessage("Nhặt đồ nghề Hầm B1: Băng keo, Sắt vụn, 2 Chai rỗng, Vải sạch!");
+                    }
+                    break;
+                case "Lore_0603Notice":
+                case "Lore_0601Msg":
+                case "Lore_0405Diary":
+                case "Lore_F3Order":
+                case "Lore_B1Card":
+                    if (collectedPickups.Add(id))
+                    {
+                        VCLAudioManager.Instance?.Play(VCLAudioCatalog.Pickup, p.transform.position);
+                        session.ShowMessage("Đã lưu tài liệu vào Nhật ký [J] (" + story.CollectedLore.Count + "/" + VCLChapterOneStateMachine.TotalLoreCount + ").");
                     }
                     break;
                 case "Mop0405":

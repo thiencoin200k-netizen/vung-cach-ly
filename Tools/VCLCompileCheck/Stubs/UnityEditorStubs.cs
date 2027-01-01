@@ -38,8 +38,45 @@ namespace UnityEditor
 
     public enum BuildTarget
     {
+        Android = 13,
         StandaloneWindows64 = 19,
         StandaloneLinux64 = 24
+    }
+
+    public enum BuildTargetGroup
+    {
+        Unknown = 0,
+        Standalone = 1,
+        Android = 7
+    }
+
+    public enum ScriptingImplementation
+    {
+        Mono2x = 0,
+        IL2CPP = 1
+    }
+
+    public enum AndroidSdkVersions
+    {
+        AndroidApiLevelAuto = 0,
+        AndroidApiLevel26 = 26
+    }
+
+    [Flags]
+    public enum AndroidArchitecture
+    {
+        None = 0,
+        ARMv7 = 1,
+        ARM64 = 2
+    }
+
+    public enum UIOrientation
+    {
+        Portrait = 0,
+        PortraitUpsideDown = 1,
+        LandscapeLeft = 2,
+        LandscapeRight = 3,
+        AutoRotation = 4
     }
 
     [Flags]
@@ -121,6 +158,19 @@ namespace UnityEditor
         public static string productName { get; set; }
         public static string companyName { get; set; }
         public static bool runInBackground { get; set; }
+        public static UIOrientation defaultInterfaceOrientation { get; set; }
+        public static bool allowedAutorotateToPortrait { get; set; }
+        public static bool allowedAutorotateToPortraitUpsideDown { get; set; }
+        public static bool allowedAutorotateToLandscapeLeft { get; set; }
+        public static bool allowedAutorotateToLandscapeRight { get; set; }
+        public static void SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget buildTarget, string identifier) { }
+        public static void SetScriptingBackend(UnityEditor.Build.NamedBuildTarget buildTarget, ScriptingImplementation backend) { }
+
+        public static class Android
+        {
+            public static AndroidSdkVersions minSdkVersion { get; set; }
+            public static AndroidArchitecture targetArchitectures { get; set; }
+        }
     }
 
     public static class PrefabUtility
@@ -175,6 +225,17 @@ namespace UnityEditor.SceneManagement
         public static bool SaveScene(Scene scene) => true;
         public static bool SaveScene(Scene scene, string dstScenePath) => true;
         public static void MarkSceneDirty(Scene scene) { }
+    }
+}
+
+namespace UnityEditor.Build
+{
+    public readonly struct NamedBuildTarget
+    {
+        public static readonly NamedBuildTarget Android = new NamedBuildTarget("Android");
+        public static readonly NamedBuildTarget Standalone = new NamedBuildTarget("Standalone");
+        public string TargetName { get; }
+        NamedBuildTarget(string name) { TargetName = name; }
     }
 }
 

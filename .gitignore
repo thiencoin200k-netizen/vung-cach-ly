@@ -39,6 +39,6 @@ Tools/**/__pycache__/
 __pycache__/
 *.pyc
 node_modules/
-.agents/
+.agents/teamwork/
 Tools/**/bin/
 Tools/**/obj/

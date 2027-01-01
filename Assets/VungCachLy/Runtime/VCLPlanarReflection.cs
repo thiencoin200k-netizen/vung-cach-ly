@@ -50,8 +50,14 @@ namespace VungCachLy
 
         void EnsureCameraAndRT(Camera src)
         {
-            int w = Mathf.Max(256, Mathf.RoundToInt(src.pixelWidth * resolutionScale));
-            int h = Mathf.Max(144, Mathf.RoundToInt(src.pixelHeight * resolutionScale));
+            float effScale = Application.isMobilePlatform ? Mathf.Min(resolutionScale, 0.25f) : resolutionScale;
+            int w = Mathf.Max(256, Mathf.RoundToInt(src.pixelWidth * effScale));
+            int h = Mathf.Max(144, Mathf.RoundToInt(src.pixelHeight * effScale));
+            if (Application.isMobilePlatform)
+            {
+                w = Mathf.Min(w, 384);
+                h = Mathf.Min(h, 216);
+            }
             if (rt == null || rt.width != w || rt.height != h)
             {
                 if (rt) rt.Release();

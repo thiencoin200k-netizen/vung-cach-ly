@@ -44,6 +44,14 @@ namespace VungCachLy
         [Min(.25f)] public float interactionReach = 2.35f;
         VCLInteractable aimed, holdingTarget;
         float heldTime;
+        bool touchInteractHeld;
+        bool touchInteractPressed;
+
+        public void SetTouchInteract(bool held, bool pressed)
+        {
+            touchInteractHeld = held;
+            if (pressed) touchInteractPressed = true;
+        }
 
         void RequestUse(VCLInteractable item, Vector3 point)
         {
@@ -234,7 +242,7 @@ namespace VungCachLy
                 if (actor.Seat)
                 {
                     aimed = actor.Seat.GetComponent<VCLInteractable>();
-                    if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) RequestUse(aimed, aimed.transform.position);
+                    if ((Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) || touchInteractPressed) RequestUse(aimed, aimed.transform.position);
                 }
                 else if (Physics.Raycast(camera.position, camera.forward, out RaycastHit hit, interactionReach + Vector3.Distance(camera.position, actor.transform.position + Vector3.up * actor.StandEyeOffset), interactionLayers, QueryTriggerInteraction.Collide))
                 {
@@ -242,13 +250,15 @@ namespace VungCachLy
                     if (target && (!target.household || target.household.owner == 0 || target.household.owner == localId) && CanReach(actor, target, hit.point)) aimed = target;
                     if (aimed && aimed.household && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame && !string.IsNullOrEmpty(aimed.household.detail))
                         ShowMessage(aimed.household.detail);
-                    if (holdingTarget != aimed || Keyboard.current == null || !Keyboard.current.eKey.isPressed)
+                    bool eHeld = (Keyboard.current != null && Keyboard.current.eKey.isPressed) || touchInteractHeld;
+                    bool eDown = (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) || touchInteractPressed;
+                    if (holdingTarget != aimed || !eHeld)
                     { holdingTarget = aimed; heldTime = 0; }
-                    bool trigger = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+                    bool trigger = eDown;
                     if (aimed && aimed.household && aimed.household.holdSeconds > 0)
                     {
                         float before = heldTime;
-                        if (Keyboard.current != null && Keyboard.current.eKey.isPressed) heldTime += Time.unscaledDeltaTime;
+                        if (eHeld) heldTime += Time.unscaledDeltaTime;
                         trigger = before < aimed.household.holdSeconds && heldTime >= aimed.household.holdSeconds;
                     }
                     if (aimed && trigger)
@@ -261,6 +271,7 @@ namespace VungCachLy
                         else RequestUse(aimed, hit.point);
                     }
                 }
+                touchInteractPressed = false;
                 if (!aimed) { holdingTarget = null; heldTime = 0; }
             }
             if (Online && network != null && network.connected && Authoritative && Time.unscaledTime >= nextSnapshot)

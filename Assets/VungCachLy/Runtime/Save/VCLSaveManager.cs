@@ -72,7 +72,8 @@ namespace VungCachLy
                     battery = Mathf.Clamp01(p.flashlightBattery / 100f),
                     flashlightOn = atmo != null && atmo.flashlightOn,
                     crouching = p.crouching,
-                    isDowned = p.IsDowned
+                    isDowned = p.IsDowned,
+                    isBleeding = p.IsBleeding
                 };
                 state.player.CaptureFromInventory(p.Inventory);
                 state.damageTaken = p.TotalDamageTaken;
@@ -80,6 +81,7 @@ namespace VungCachLy
 
             if (session.Players.TryGetValue(2, out var p2) && p2)
             {
+                var comp = FindAnyObjectByType<VCLCompanionAI>();
                 state.companion = new VCLCompanionSaveData
                 {
                     active = true,
@@ -92,6 +94,7 @@ namespace VungCachLy
                     stamina = p2.stamina,
                     battery = Mathf.Clamp01(p2.flashlightBattery / 100f),
                     crouching = p2.crouching,
+                    companionOrder = comp != null ? (int)comp.CurrentOrder : 0,
                     equippedWeapon = p2.Inventory.EquippedWeapon.ToString()
                 };
             }
@@ -162,6 +165,7 @@ namespace VungCachLy
                 p.crouching = state.player.crouching;
                 p.flashlightBattery = Mathf.Clamp(state.player.battery * 100f, 0f, 100f);
                 p.ClearDownedAndRestore(Mathf.Max(20f, state.player.hp), state.player.stamina);
+                p.ClearBleedForRestore(state.player.isBleeding);
                 state.player.ApplyToInventory(p.Inventory);
             }
 
@@ -171,6 +175,8 @@ namespace VungCachLy
                 p2.yaw = state.companion.yaw;
                 p2.crouching = state.companion.crouching;
                 p2.ClearDownedAndRestore(Mathf.Max(20f, state.companion.hp), state.companion.stamina);
+                var comp = FindAnyObjectByType<VCLCompanionAI>();
+                if (comp != null) comp.SetOrder((VCLCompanionOrder)state.companion.companionOrder);
             }
 
             foreach (var kv in state.doorStates)

@@ -203,6 +203,9 @@ namespace VungCachLy.Core
         public bool UsedMotorbikeAlarm;
         public int ItemsCollected;
         public int BeerCansThrown;
+        public int LoreCollected;
+        public int LoreTotal;
+        public bool Floor5PowerRestored;
 
         public string FormatElapsedTime()
         {
@@ -231,6 +234,8 @@ namespace VungCachLy.Core
             if (GaveFlashlightToBaSau) score += 6;
             if (OpenedGeneratorSilently) score += 8;
             if (UsedMotorbikeAlarm) score += 5;
+            if (Floor5PowerRestored) score += 6;
+            if (LoreCollected > 0) score += Math.Min(12, LoreCollected * 2);
             if (ZombiesBypassed > 0) score += Math.Min(10, ZombiesBypassed * 2);
             if (VCLMiniJson.IsFinite(ElapsedSeconds) && ElapsedSeconds > 0f && ElapsedSeconds <= 900f) score += 5;
 
@@ -239,6 +244,13 @@ namespace VungCachLy.Core
             if (score >= 58) return "B";
             return "C";
         }
+    }
+
+    public enum VCLCompanionOrder
+    {
+        FollowClose = 0,
+        HoldStealth = 1,
+        CoverAndAlert = 2
     }
 
     public readonly struct VCLRect

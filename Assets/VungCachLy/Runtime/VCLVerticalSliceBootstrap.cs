@@ -31,6 +31,13 @@ namespace VungCachLy
             Ensure<VCLCompanionAI>(root);
             Ensure<VCLChapter1VerticalSlice>(root);
             Ensure<VCLUIManager>(root);
+            Ensure<VCLTouchControls>(root);
+
+            if (Application.isMobilePlatform)
+            {
+                Application.targetFrameRate = 60;
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            }
 
             var rig = root.transform.Find("VCL_AtmosphereRig");
             GameObject rigGo = rig ? rig.gameObject : new GameObject("VCL_AtmosphereRig");

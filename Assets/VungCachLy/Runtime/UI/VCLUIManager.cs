@@ -89,9 +89,23 @@ namespace VungCachLy.UI
         Texture2D texFloor6Map, texBasementMap, texPeepholeMask, texBloodVignette;
         bool showingBasementMap;
 
+        GameObject statusAlertBox;
+        Text statusAlertText;
+        GameObject shortcutHintObj;
+        Text[] craftLabels = new Text[4];
+        Button[] craftButtons = new Button[4];
+        static readonly VCLCraftRecipeId[] CraftOrder =
+        {
+            VCLCraftRecipeId.BangGac,
+            VCLCraftRecipeId.ChaiThuyTinh,
+            VCLCraftRecipeId.SuaVuKhi,
+            VCLCraftRecipeId.PinGhep
+        };
+
         VCLSession session;
         VCLStoryDirector director;
         VCLChapter1VerticalSlice slice;
+        VCLCompanionAI companion;
         VCLSettings settings;
         VCLSettingsMenu settingsMenu;
         VCLAtmosphereController atmo;
@@ -117,6 +131,7 @@ namespace VungCachLy.UI
             session = VCLSession.Instance ?? FindAnyObjectByType<VCLSession>();
             director = FindAnyObjectByType<VCLStoryDirector>();
             slice = FindAnyObjectByType<VCLChapter1VerticalSlice>();
+            companion = FindAnyObjectByType<VCLCompanionAI>();
             settings = VCLSettings.Instance ?? FindAnyObjectByType<VCLSettings>();
             settingsMenu = FindAnyObjectByType<VCLSettingsMenu>();
             atmo = FindAnyObjectByType<VCLAtmosphereController>();
@@ -156,11 +171,16 @@ namespace VungCachLy.UI
             displayFont = Resources.Load<Font>("Fonts/BarlowCondensed-Bold")
                 ?? Resources.Load<Font>("Fonts/BeVietnamPro-Bold")
                 ?? bodyFont;
+
+            texFloor6Map = Resources.Load<Texture2D>("UI/map_floor6");
+            texBasementMap = Resources.Load<Texture2D>("UI/map_basement_b1");
+            texPeepholeMask = Resources.Load<Texture2D>("UI/mask_peephole_fisheye");
+            texBloodVignette = Resources.Load<Texture2D>("UI/vignette_blood");
 #if UNITY_EDITOR
-            texFloor6Map = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/VungCachLy/Textures/UI/map_floor6.png");
-            texBasementMap = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/VungCachLy/Textures/UI/map_basement_b1.png");
-            texPeepholeMask = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/VungCachLy/Textures/UI/mask_peephole_fisheye.png");
-            texBloodVignette = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/VungCachLy/Textures/UI/vignette_blood.png");
+            if (!texFloor6Map) texFloor6Map = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/VungCachLy/Textures/UI/map_floor6.png");
+            if (!texBasementMap) texBasementMap = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/VungCachLy/Textures/UI/map_basement_b1.png");
+            if (!texPeepholeMask) texPeepholeMask = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/VungCachLy/Textures/UI/mask_peephole_fisheye.png");
+            if (!texBloodVignette) texBloodVignette = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/VungCachLy/Textures/UI/vignette_blood.png");
 #endif
         }
 
@@ -348,6 +368,12 @@ namespace VungCachLy.UI
             promptHoldFill = CreateBar(promptBox.transform, "PromptHold", new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.10f), ColBrass);
             promptBox.SetActive(false);
 
+            // Combat / Survival Status Alert banner (Grab / Bleed / Heavy Charge)
+            statusAlertBox = CreatePanel(hudPanel.transform, "StatusAlertBox", new Vector2(0.32f, 0.465f), new Vector2(0.68f, 0.525f), ColBgDeep);
+            statusAlertText = CreateText(statusAlertBox.transform, "StatusAlertText", "", displayFont, 22, ColCrimson, TextAnchor.MiddleCenter,
+                new Vector2(0.03f, 0.08f), new Vector2(0.97f, 0.92f));
+            statusAlertBox.SetActive(false);
+
             // Revive progress banner
             reviveBox = CreatePanel(hudPanel.transform, "ReviveBox", new Vector2(0.36f, 0.54f), new Vector2(0.64f, 0.62f), ColBgDeep);
             reviveText = CreateText(reviveBox.transform, "ReviveText", "Đang cứu đồng đội...", displayFont, 22, ColCrimson, TextAnchor.MiddleCenter,
@@ -389,9 +415,10 @@ namespace VungCachLy.UI
                 new Vector2(0.03f, 0.08f), new Vector2(0.97f, 0.64f));
             subtitleBox.SetActive(false);
 
-            // Keybind shortcut hint footer bottom-right
-            CreateText(hudPanel.transform, "ShortcutHint", "[Tab] Túi đồ  [J] Nhật ký  [M] Bản đồ  [Q] Đánh dấu  [Esc] Tạm dừng", bodyFont, 15, ColMuted, TextAnchor.MiddleRight,
-                new Vector2(0.55f, 0.002f), new Vector2(0.985f, 0.026f));
+            // Keybind shortcut hint footer bottom-right (hidden automatically when touch controls are active)
+            var hintTxt = CreateText(hudPanel.transform, "ShortcutHint", "[Tab] Túi & Chế tạo  [J] Nhật ký  [Q] Đẩy  [X] Quay 180°  [N] Băng gạc  [Z] Lệnh Mỹ", bodyFont, 14, ColMuted, TextAnchor.MiddleRight,
+                new Vector2(0.45f, 0.002f), new Vector2(0.985f, 0.026f));
+            shortcutHintObj = hintTxt.gameObject;
         }
 
         void BuildPeepholeOverlay(Transform parent)
@@ -422,24 +449,69 @@ namespace VungCachLy.UI
 
         void BuildInventoryOverlay(Transform parent)
         {
-            inventoryPanel = CreatePanel(parent, "InventoryPanel", Vector2.zero, Vector2.one, new Color(0.01f, 0.02f, 0.02f, 0.80f));
-            var card = CreatePanel(inventoryPanel.transform, "InvCard", new Vector2(0.20f, 0.14f), new Vector2(0.80f, 0.86f), ColBgDeep);
-            CreateText(card.transform, "InvTitle", "TÚI ĐỒ SINH TỒN · [TAB] ĐÓNG", displayFont, 40, ColBrass, TextAnchor.MiddleLeft,
-                new Vector2(0.05f, 0.86f), new Vector2(0.95f, 0.95f));
-            inventoryListText = CreateText(card.transform, "InvBody", "", bodyFont, 21, ColInk, TextAnchor.UpperLeft,
-                new Vector2(0.05f, 0.24f), new Vector2(0.95f, 0.84f));
+            inventoryPanel = CreatePanel(parent, "InventoryPanel", Vector2.zero, Vector2.one, new Color(0.01f, 0.02f, 0.02f, 0.82f));
+            var card = CreatePanel(inventoryPanel.transform, "InvCard", new Vector2(0.11f, 0.12f), new Vector2(0.89f, 0.88f), ColBgDeep);
+            CreateText(card.transform, "InvTitle", "TÚI ĐỒ & CHẾ TẠO SINH TỒN · [TAB] ĐÓNG", displayFont, 38, ColBrass, TextAnchor.MiddleLeft,
+                new Vector2(0.04f, 0.87f), new Vector2(0.75f, 0.96f));
+            CreateButton(card.transform, "BtnInvCloseTop", "ĐÓNG", ColCrimson, ColInk,
+                new Vector2(0.84f, 0.88f), new Vector2(0.96f, 0.95f), () => SwitchScreen(VCLScreenState.Playing));
 
-            CreateButton(card.transform, "BtnUseHeal", "Dùng Hộp sơ cứu [H]", ColExitGreen, Color.black,
-                new Vector2(0.05f, 0.12f), new Vector2(0.33f, 0.20f), () => LocalPlayer()?.TryUseHealing());
-            CreateButton(card.transform, "BtnUseWater", "Uống Nước suối [U]", ColBrass, Color.black,
-                new Vector2(0.36f, 0.12f), new Vector2(0.64f, 0.20f), () => LocalPlayer()?.TryDrinkWater());
-            CreateButton(card.transform, "BtnUseBat", "Thay Pin dự phòng [B]", ColPanel, ColInk,
-                new Vector2(0.67f, 0.12f), new Vector2(0.95f, 0.20f), () => LocalPlayer()?.TryUseBattery());
+            // Left column: Inventory + quick-use buttons
+            inventoryListText = CreateText(card.transform, "InvBody", "", bodyFont, 19, ColInk, TextAnchor.UpperLeft,
+                new Vector2(0.04f, 0.28f), new Vector2(0.52f, 0.85f));
 
-            CreateButton(card.transform, "BtnGiveHeal", "Đưa Sơ cứu cho đồng đội", ColPanelSoft, ColInk,
-                new Vector2(0.05f, 0.03f), new Vector2(0.42f, 0.10f), () => LocalPlayer()?.TryGiveItemToPartner("HopSoCuu"));
-            CreateButton(card.transform, "BtnInvClose", "QUAY LẠI TRÒ CHƠI", ColPanel, ColInk,
-                new Vector2(0.62f, 0.03f), new Vector2(0.95f, 0.10f), () => SwitchScreen(VCLScreenState.Playing));
+            CreateButton(card.transform, "BtnUseHeal", "Hộp sơ cứu [H]", ColExitGreen, Color.black,
+                new Vector2(0.04f, 0.19f), new Vector2(0.27f, 0.26f), () => { LocalPlayer()?.TryUseHealing(); RefreshInventory(); });
+            CreateButton(card.transform, "BtnUseBandage", "Băng gạc [N]", ColExitGreen, Color.black,
+                new Vector2(0.29f, 0.19f), new Vector2(0.52f, 0.26f), () => { LocalPlayer()?.TryUseBandage(); RefreshInventory(); });
+            CreateButton(card.transform, "BtnUseWater", "Nước suối [U]", ColBrass, Color.black,
+                new Vector2(0.04f, 0.11f), new Vector2(0.27f, 0.18f), () => { LocalPlayer()?.TryDrinkWater(); RefreshInventory(); });
+            CreateButton(card.transform, "BtnUseBat", "Thay Pin [B]", ColPanel, ColInk,
+                new Vector2(0.29f, 0.11f), new Vector2(0.52f, 0.18f), () => { LocalPlayer()?.TryUseBattery(); RefreshInventory(); });
+            CreateButton(card.transform, "BtnRepairWpn", "Sửa vũ khí", ColPanel, ColInk,
+                new Vector2(0.04f, 0.03f), new Vector2(0.27f, 0.10f), () => { LocalPlayer()?.TryRepairWeapon(); RefreshInventory(); });
+            CreateButton(card.transform, "BtnGiveHeal", "Đưa Sơ cứu cho Mỹ", ColPanelSoft, ColInk,
+                new Vector2(0.29f, 0.03f), new Vector2(0.52f, 0.10f), () => { LocalPlayer()?.TryGiveItemToPartner("HopSoCuu"); RefreshInventory(); });
+
+            // Divider + Right column: Survival Crafting (4 recipes)
+            CreatePanel(card.transform, "CraftDivider", new Vector2(0.535f, 0.04f), new Vector2(0.538f, 0.84f), new Color(1f, 1f, 1f, 0.10f));
+            CreateText(card.transform, "CraftHeader", "CHẾ TẠO SINH TỒN", displayFont, 28, ColBrass, TextAnchor.MiddleLeft,
+                new Vector2(0.555f, 0.78f), new Vector2(0.96f, 0.85f));
+
+            for (int i = 0; i < CraftOrder.Length; i++)
+            {
+                VCLCraftRecipeId rid = CraftOrder[i];
+                float yTop = 0.74f - i * 0.165f;
+                float yBot = yTop - 0.140f;
+                var btn = CreateButton(card.transform, "BtnCraft_" + rid, "", ColPanel, ColInk,
+                    new Vector2(0.555f, yBot), new Vector2(0.96f, yTop), () =>
+                    {
+                        var lp = LocalPlayer();
+                        if (lp == null) return;
+                        bool ok = VCLCraftingSystem.TryCraft(rid, lp.Inventory, out string fb);
+                        VCLAudioManager.Instance?.Play(ok ? VCLAudioCatalog.UiConfirm : VCLAudioCatalog.UiCancel);
+                        session?.ShowMessage(fb);
+                        RefreshInventory();
+                    });
+                var lbl = btn.GetComponentInChildren<Text>();
+                if (lbl != null)
+                {
+                    lbl.font = bodyFont;
+                    lbl.fontSize = 17;
+                    lbl.alignment = TextAnchor.MiddleLeft;
+                    var rt = lbl.GetComponent<RectTransform>();
+                    if (rt != null)
+                    {
+                        rt.anchorMin = new Vector2(0.04f, 0.06f);
+                        rt.anchorMax = new Vector2(0.96f, 0.94f);
+                    }
+                }
+                craftButtons[i] = btn;
+                craftLabels[i] = lbl;
+            }
+
+            CreateText(card.transform, "CraftHint", "Nguyên liệu tìm được ở Căn 0603, Tầng 3, Tầng 5 và Hầm B1.", bodyFont, 16, ColMuted, TextAnchor.MiddleLeft,
+                new Vector2(0.555f, 0.03f), new Vector2(0.96f, 0.09f));
         }
 
         void BuildJournalAndMapOverlay(Transform parent)
@@ -506,15 +578,15 @@ namespace VungCachLy.UI
         void BuildEndingOverlay(Transform parent)
         {
             endingPanel = CreatePanel(parent, "EndingPanel", Vector2.zero, Vector2.one, new Color(0.02f, 0.05f, 0.045f, 0.92f));
-            var card = CreatePanel(endingPanel.transform, "EndCard", new Vector2(0.22f, 0.14f), new Vector2(0.78f, 0.86f), ColBgDeep);
-            CreateText(card.transform, "EndKicker", "HOÀN THÀNH VERTICAL SLICE · CHƯƠNG 1", displayFont, 26, ColExitGreen, TextAnchor.MiddleCenter,
+            var card = CreatePanel(endingPanel.transform, "EndCard", new Vector2(0.20f, 0.12f), new Vector2(0.80f, 0.88f), ColBgDeep);
+            CreateText(card.transform, "EndKicker", "HOÀN THÀNH PHẦN 1 · CHUNG CƯ HIÊN NAM → HẦM B1", displayFont, 25, ColExitGreen, TextAnchor.MiddleCenter,
                 new Vector2(0.06f, 0.86f), new Vector2(0.94f, 0.94f));
-            CreateText(card.transform, "EndTitle", "THOÁT KHỎI CHUNG CƯ HIÊN NAM", displayFont, 54, ColInk, TextAnchor.MiddleCenter,
+            CreateText(card.transform, "EndTitle", "THOÁT KHỎI CHUNG CƯ HIÊN NAM", displayFont, 52, ColInk, TextAnchor.MiddleCenter,
                 new Vector2(0.06f, 0.74f), new Vector2(0.94f, 0.85f));
-            endingSummaryText = CreateText(card.transform, "EndStats", "", bodyFont, 22, ColInk, TextAnchor.UpperLeft,
-                new Vector2(0.08f, 0.24f), new Vector2(0.92f, 0.72f));
+            endingSummaryText = CreateText(card.transform, "EndStats", "", bodyFont, 21, ColInk, TextAnchor.UpperLeft,
+                new Vector2(0.08f, 0.22f), new Vector2(0.92f, 0.72f));
             CreateButton(card.transform, "BtnEndMenu", "VỀ MENU CHÍNH", ColBrass, Color.black,
-                new Vector2(0.24f, 0.08f), new Vector2(0.76f, 0.18f), () =>
+                new Vector2(0.24f, 0.07f), new Vector2(0.76f, 0.17f), () =>
                 {
                     endingShown = false;
                     session?.ReturnToMainMenu();
@@ -524,22 +596,24 @@ namespace VungCachLy.UI
 
         void BuildControlsModal(Transform parent)
         {
-            controlsModal = CreatePanel(parent, "ControlsModal", new Vector2(0.39f, 0.14f), new Vector2(0.92f, 0.86f), ColBgDeep);
+            controlsModal = CreatePanel(parent, "ControlsModal", new Vector2(0.39f, 0.12f), new Vector2(0.93f, 0.88f), ColBgDeep);
             CreateText(controlsModal.transform, "CTitle", "HƯỚNG DẪN ĐIỀU KHIỂN", displayFont, 38, ColBrass, TextAnchor.MiddleLeft,
                 new Vector2(0.06f, 0.86f), new Vector2(0.94f, 0.95f));
             CreateText(controlsModal.transform, "CBody",
-                "• WASD: Di chuyển    |    Shift: Chạy nhanh    |    Ctrl / C: Khom người (Stealth)\n" +
+                "• WASD: Di chuyển    |    Shift: Chạy nhanh    |    Ctrl / C: Khom (Ẩn nấp)\n" +
                 "• E / Giữ E: Tương tác, soi mắt thần, hút xăng, cạy khóa, cứu đồng đội\n" +
-                "• Chuột trái / F: Đánh cận chiến (hoạt động cả góc nhìn FPS & TPS)\n" +
-                "• G: Ném lon bia đánh lạc hướng tụi nhiễm bệnh (14 m)\n" +
-                "• L / T: Bật / Tắt đèn pin khi mất điện\n" +
-                "• H: Dùng Hộp sơ cứu (+45 HP)  |  U: Uống nước (+50 thể lực)  |  B: Thay pin (+55%)\n" +
-                "• Phím 1–4: Thanh dùng nhanh  |  Tab: Túi đồ  |  J: Nhật ký  |  M: Sơ đồ tầng\n" +
-                "• Q / Chuột giữa: Đánh dấu (Ping) cho đồng đội  |  V: Đổi góc nhìn FPS/TPS\n" +
-                "• Esc: Tạm dừng / Quay lại",
-                bodyFont, 21, ColInk, TextAnchor.UpperLeft, new Vector2(0.06f, 0.18f), new Vector2(0.94f, 0.84f));
+                "• Chuột trái / F: Đánh nhanh  |  Giữ LMB / F (≥0.45s): Tụ đòn đánh mạnh\n" +
+                "• Q: Đẩy lùi / Thoát bị tóm / Đánh dấu  |  X: Quay nhanh 180°\n" +
+                "• G: Ném lon bia / Chai thủy tinh đánh lạc hướng (14–18 m)\n" +
+                "• L / T: Bật / Tắt đèn pin  |  Z: Đổi lệnh chiến thuật cho Mỹ\n" +
+                "• H: Hộp sơ cứu (+45 HP)  |  N: Băng gạc (+28 HP · cầm máu)\n" +
+                "• U: Uống nước (+50 thể lực)  |  B: Thay pin (+55%)\n" +
+                "• Tab: Túi đồ & Chế tạo (4 công thức)  |  J / M: Nhật ký & Sơ đồ tầng\n" +
+                "• V: Đổi góc nhìn FPS/TPS  |  Esc: Tạm dừng\n" +
+                "• Android: Tự động bật cần ảo, vùng xoay góc nhìn & nút thao tác cảm ứng.",
+                bodyFont, 19, ColInk, TextAnchor.UpperLeft, new Vector2(0.06f, 0.16f), new Vector2(0.94f, 0.84f));
             CreateButton(controlsModal.transform, "BtnCloseControls", "ĐÓNG", ColPanel, ColInk,
-                new Vector2(0.34f, 0.05f), new Vector2(0.66f, 0.14f), () => controlsModal.SetActive(false));
+                new Vector2(0.34f, 0.04f), new Vector2(0.66f, 0.13f), () => controlsModal.SetActive(false));
             controlsModal.SetActive(false);
         }
 
@@ -553,14 +627,48 @@ namespace VungCachLy.UI
                     $"Thời gian hoàn thành:  {stats.FormatElapsedTime()}\n" +
                     $"Tụi nhiễm bệnh đã hạ:  {stats.ZombiesDefeated}   ·   Lách qua:  {stats.ZombiesBypassed}\n" +
                     $"Sát thương hứng chịu:  {Mathf.RoundToInt(stats.DamageTaken)} HP   ·   Số lần gục:  {stats.TimesDowned}\n" +
-                    $"Lon bia đã ném:  {stats.BeerCansThrown}   ·   Vật phẩm thu thập:  {stats.ItemsCollected}\n\n" +
+                    $"Vật phẩm nhử đã ném:  {stats.BeerCansThrown}   ·   Vật phẩm thu thập:  {stats.ItemsCollected}\n" +
+                    $"Tài liệu thu thập:  {stats.LoreCollected}/{stats.LoreTotal}\n\n" +
                     $"• Đưa đèn pin cho bà Sáu: {(stats.GaveFlashlightToBaSau ? "Có (Nhận chìa kho B1)" : "Không (Giữ 100% pin)")}\n" +
+                    $"• Cầu chì khẩn cấp Tầng 5: {(stats.Floor5PowerRestored ? "Đã khôi phục" : "Chưa")}\n" +
                     $"• Mở phòng máy phát B1: {(stats.OpenedGeneratorSilently ? "Im lặng bằng chìa" : "Cạy khóa ồn 16 m")}\n" +
                     $"• Dùng còi chống trộm H07: {(stats.UsedMotorbikeAlarm ? "Có" : "Không")}\n\n" +
-                    "Hành trình tiếp theo: Trạm xăng 30/4–3/2 → Cầu Cái Răng (QL1A).";
+                    "Phần 1 tạm khép lại tại lối thoát Hầm đỗ xe B1. Cảm ơn anh/em đã chơi thử!";
             }
             if (session != null && session.Playing) session.SetPause(true);
             SwitchScreen(VCLScreenState.Ending);
+        }
+
+        public void ToggleInventory()
+        {
+            if (verificationMode || session == null || !session.Playing || endingShown) return;
+            SwitchScreen(CurrentScreen == VCLScreenState.Inventory ? VCLScreenState.Playing : VCLScreenState.Inventory);
+        }
+
+        public void ToggleJournal()
+        {
+            if (verificationMode || session == null || !session.Playing || endingShown) return;
+            SwitchScreen(CurrentScreen == VCLScreenState.Journal || CurrentScreen == VCLScreenState.Map ? VCLScreenState.Playing : VCLScreenState.Journal);
+        }
+
+        public void TogglePause()
+        {
+            if (verificationMode || session == null || !session.Playing || endingShown) return;
+            bool pauseNow = CurrentScreen != VCLScreenState.Paused;
+            session.SetPause(pauseNow);
+            SwitchScreen(pauseNow ? VCLScreenState.Paused : VCLScreenState.Playing);
+        }
+
+        public void CycleCompanionOrder()
+        {
+            if (companion == null) return;
+            companion.CycleOrder(session);
+        }
+
+        public void ToggleFlashlight()
+        {
+            if (atmo == null) return;
+            atmo.SetFlashlight(!atmo.flashlightOn);
         }
 
         void SwitchScreen(VCLScreenState next)
@@ -590,7 +698,8 @@ namespace VungCachLy.UI
 
             if (playing && session != null)
             {
-                bool shouldLock = VCLHudViewModel.ShouldLockCursor(next) && !(settings != null && settings.IsOpen);
+                bool touchActive = LocalPlayer() != null && LocalPlayer().TouchControlsActive;
+                bool shouldLock = !touchActive && VCLHudViewModel.ShouldLockCursor(next) && !(settings != null && settings.IsOpen);
                 bool shouldPause = VCLHudViewModel.ShouldPauseSolo(next);
                 if (next == VCLScreenState.Playing && session.Paused) session.SetPause(false);
                 else if (shouldPause && !session.Paused && next != VCLScreenState.Peephole) session.SetPause(true);
@@ -728,20 +837,53 @@ namespace VungCachLy.UI
                 {
                     float horror = settings != null ? settings.Current.horrorIntensity : 1f;
                     float alpha = hp01 < 0.5f ? Mathf.InverseLerp(0.5f, 0.08f, hp01) * 0.65f * horror : 0f;
-                    bloodVignetteImg.color = new Color(0.75f, 0.12f, 0.10f, alpha);
+                    if (p.IsBleeding) alpha = Mathf.Max(alpha, (0.28f + 0.12f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 3.2f))) * horror);
+                    bloodVignetteImg.color = new Color(0.75f, 0.12f, 0.10f, Mathf.Clamp01(alpha));
                 }
+
+                if (statusAlertBox != null && statusAlertText != null)
+                {
+                    if (p.IsGrabbed)
+                    {
+                        statusAlertBox.SetActive(true);
+                        statusAlertText.text = "BỊ TÓM! Bấm [Q] Đẩy hoặc [E] thoát ngay!";
+                        statusAlertText.color = ColCrimson;
+                    }
+                    else if (p.IsBleeding)
+                    {
+                        statusAlertBox.SetActive(true);
+                        statusAlertText.text = "ĐANG CHẢY MÁU! Bấm [N] dùng Băng gạc";
+                        statusAlertText.color = ColCrimson;
+                    }
+                    else if (p.HeavyCharge01 > 0.06f)
+                    {
+                        statusAlertBox.SetActive(true);
+                        statusAlertText.text = "ĐANG TỤ ĐÒN MẠNH: " + Mathf.RoundToInt(p.HeavyCharge01 * 100f) + "%";
+                        statusAlertText.color = ColBrass;
+                    }
+                    else statusAlertBox.SetActive(false);
+                }
+
+                if (shortcutHintObj != null) shortcutHintObj.SetActive(!p.TouchControlsActive);
 
                 var wSpec = VCLWeaponCatalog.GetWeapon(p.Inventory.EquippedWeapon);
                 if (weaponNameText) weaponNameText.text = wSpec.DisplayName;
                 if (weaponDurFill) weaponDurFill.fillAmount = p.ActiveWeaponDurability01;
                 if (weaponDurText) weaponDurText.text = p.Inventory.EquippedWeapon == VCLWeaponId.TayKhong ? "Vô hạn" : Mathf.RoundToInt(p.ActiveWeaponDurability01 * 100f) + "%";
 
+                int decoyCount = p.Inventory.GetItemCount(VCLItemId.LonBia) + p.Inventory.GetItemCount(VCLItemId.ChaiThuyTinh);
+                int medCount = p.Inventory.GetItemCount(VCLItemId.HopSoCuu) + p.Inventory.GetItemCount(VCLItemId.BangGac);
                 if (quickSlotTexts[0]) quickSlotTexts[0].text = "[1] Vũ khí";
-                if (quickSlotTexts[1]) quickSlotTexts[1].text = "[2] Bia ×" + p.Inventory.GetItemCount(VCLItemId.LonBia);
-                if (quickSlotTexts[2]) quickSlotTexts[2].text = "[3] Sơ cứu ×" + p.Inventory.GetItemCount(VCLItemId.HopSoCuu);
+                if (quickSlotTexts[1]) quickSlotTexts[1].text = "[2] Nhử ×" + decoyCount;
+                if (quickSlotTexts[2]) quickSlotTexts[2].text = "[3] Y tế ×" + medCount;
                 if (quickSlotTexts[3]) quickSlotTexts[3].text = "[4] Nước ×" + p.Inventory.GetItemCount(VCLItemId.NuocUong);
 
-                if (stealthText) stealthText.text = p.crouching ? "ĐANG KHOM (STEALTH)" : (p.sprint ? "ĐANG CHẠY" : "ĐANG ĐỨNG");
+                if (stealthText)
+                {
+                    stealthText.text = p.IsHiddenInCover
+                        ? "ẨN NẤP (COVER)"
+                        : (p.crouching ? "ĐANG KHOM (STEALTH)" : (p.sprint ? "ĐANG CHẠY" : "ĐANG ĐỨNG"));
+                }
                 if (noiseText) noiseText.text = $"Ồn: {p.currentNoiseRadius:0.0} m";
 
                 // Revive overlay if local or partner is downed
@@ -752,8 +894,21 @@ namespace VungCachLy.UI
                     if (partnerHpFill) partnerHpFill.fillAmount = Mathf.Clamp01(partner.hp / Mathf.Max(1f, partner.CharacterSpec.MaxHp));
                     if (partnerStateText)
                     {
-                        partnerStateText.text = partner.IsDowned ? "GỤC! CỨU NGAY" : (partner.crouching ? "Đang khom" : "Ổn định");
-                        partnerStateText.color = partner.IsDowned ? ColCrimson : ColExitGreen;
+                        if (partner.IsDowned)
+                        {
+                            partnerStateText.text = "GỤC! CỨU NGAY";
+                            partnerStateText.color = ColCrimson;
+                        }
+                        else if (partner.isCompanionAI && companion != null)
+                        {
+                            partnerStateText.text = companion.GetOrderLabel() + " [Z]";
+                            partnerStateText.color = ColExitGreen;
+                        }
+                        else
+                        {
+                            partnerStateText.text = partner.crouching ? "Đang khom" : "Ổn định";
+                            partnerStateText.color = ColExitGreen;
+                        }
                     }
                 }
 
@@ -811,8 +966,9 @@ namespace VungCachLy.UI
             var w = VCLWeaponCatalog.GetWeapon(p.Inventory.EquippedWeapon);
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"Nhân vật: {p.CharacterSpec.DisplayName}  |  HP: {Mathf.RoundToInt(p.hp)}/{Mathf.RoundToInt(p.CharacterSpec.MaxHp)}  |  Thể lực: {Mathf.RoundToInt(p.stamina)}");
-            sb.AppendLine($"Vũ khí chính: {w.DisplayName} (Sát thương {w.Damage:0} · Tầm {w.Range:0.0}m · Ồn {w.NoiseRadius:0}m)");
-            sb.AppendLine($"Giới hạn đồ tiêu hao: {p.Inventory.ConsumableCount()}/{VCLInventoryState.MaxLoadoutConsumables}\n");
+            if (p.IsBleeding) sb.AppendLine("Trạng thái: ĐANG CHẢY MÁU (dùng Băng gạc [N] hoặc Sơ cứu [H])");
+            sb.AppendLine($"Vũ khí: {w.DisplayName} (ST {w.Damage:0} · Tầm {w.Range:0.0}m · Bền {Mathf.RoundToInt(p.ActiveWeaponDurability01 * 100f)}%)");
+            sb.AppendLine($"Đồ tiêu hao: {p.Inventory.ConsumableCount()}/{VCLInventoryState.MaxLoadoutConsumables}\n");
             sb.AppendLine("VẬT PHẨM ĐANG MANG:");
             bool any = false;
             foreach (var kv in p.Inventory.SnapshotItemCounts())
@@ -824,6 +980,29 @@ namespace VungCachLy.UI
             }
             if (!any) sb.AppendLine("  (Chưa có vật phẩm nào — kiểm tra tủ lạnh, bàn ăn và các tầng)");
             inventoryListText.text = sb.ToString();
+
+            for (int i = 0; i < CraftOrder.Length; i++)
+            {
+                if (craftButtons[i] == null || craftLabels[i] == null) continue;
+                var recipe = VCLCraftingSystem.GetRecipe(CraftOrder[i]);
+                if (recipe == null) continue;
+                bool can = VCLCraftingSystem.CanCraft(CraftOrder[i], p.Inventory);
+                var rsb = new System.Text.StringBuilder();
+                rsb.Append(recipe.DisplayName).Append(can ? "  [SẴN SÀNG]" : "  [THIẾU]");
+                rsb.Append("\nCần: ");
+                for (int k = 0; k < recipe.Ingredients.Count; k++)
+                {
+                    var ing = recipe.Ingredients[k];
+                    int have = p.Inventory.GetItemCount(ing.ItemId);
+                    if (k > 0) rsb.Append(" + ");
+                    rsb.Append($"{VCLWeaponCatalog.GetItem(ing.ItemId).DisplayName} ({have}/{ing.Count})");
+                }
+                craftLabels[i].text = rsb.ToString();
+                craftLabels[i].color = can ? ColInk : ColMuted;
+                craftButtons[i].interactable = can;
+                var bg = craftButtons[i].GetComponent<Image>();
+                if (bg != null) bg.color = can ? new Color(0.11f, 0.25f, 0.20f, 0.96f) : ColPanelSoft;
+            }
         }
 
         void RefreshJournalAndMap()
@@ -838,10 +1017,14 @@ namespace VungCachLy.UI
                 sb.AppendLine($"  [{(st.CheckedFridge ? "✓" : " ")}] Căn 0603 · Trú ẩn ngày 1 (Tin tức, Nước, Tủ lạnh)");
                 sb.AppendLine($"  [{(st.BaSauResolved ? "✓" : " ")}] Đêm 2 · Mất điện & soi mắt thần gặp Bà Sáu");
                 sb.AppendLine($"  [{(st.CurrentBeat >= VCLChapter1Beat.C1_B01_Floor6Hallway ? "✓" : " ")}] Rời căn 0603 (đủ Chìa xe + Vũ khí)");
+                sb.AppendLine($"  [{(st.Floor5PowerRestored ? "✓" : " ")}] Tầng 5 · Tìm cầu chì & bật đèn hành lang");
                 sb.AppendLine($"  [{(st.MetVictim0405 ? "✓" : " ")}] Tầng 4 · Căn 0405 (Bi kịch vết cắn sâu)");
                 sb.AppendLine($"  [{(st.Floor3StairBUnlocked ? "✓" : " ")}] Tầng 3 · Vòng tránh Thang A ngập tụi nhiễm bệnh → Thang B");
                 sb.AppendLine($"  [{(st.RefueledHeroBike ? "✓" : " ")}] Hầm B1 · Hút xăng 2 xe máy → Đổ xăng H08\n");
-                sb.AppendLine("GHI CHÚ ĐÃ THU THẬP:");
+                sb.AppendLine($"TÀI LIỆU ĐÃ THU THẬP ({st.CollectedLore.Count}/{VCLChapterOneStateMachine.TotalLoreCount}):");
+                if (st.CollectedLore.Count == 0) sb.AppendLine("  (Chưa nhặt được tài liệu nào)");
+                else foreach (var lk in st.CollectedLore) sb.AppendLine("  • " + lk);
+                sb.AppendLine("\nGHI CHÚ:");
                 if (st.JournalNotes.Count == 0) sb.AppendLine("  (Chưa có ghi chú nào)");
                 else foreach (var n in st.JournalNotes) sb.AppendLine("  • " + n);
                 journalNotesText.text = sb.ToString();

@@ -26,7 +26,25 @@ namespace UnityEngine.EventSystems
 {
     public class UIBehaviour : MonoBehaviour { }
     public class BaseEventData { }
-    public class PointerEventData : BaseEventData { }
+    public class PointerEventData : BaseEventData
+    {
+        public Vector2 position { get; set; }
+        public Vector2 delta { get; set; }
+        public Camera pressEventCamera { get; set; }
+    }
+    public interface IEventSystemHandler { }
+    public interface IPointerDownHandler : IEventSystemHandler
+    {
+        void OnPointerDown(PointerEventData eventData);
+    }
+    public interface IPointerUpHandler : IEventSystemHandler
+    {
+        void OnPointerUp(PointerEventData eventData);
+    }
+    public interface IDragHandler : IEventSystemHandler
+    {
+        void OnDrag(PointerEventData eventData);
+    }
     public class EventSystem : UIBehaviour
     {
         public static EventSystem current { get; set; }

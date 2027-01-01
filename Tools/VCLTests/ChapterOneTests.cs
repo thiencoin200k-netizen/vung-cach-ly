@@ -273,6 +273,7 @@ namespace VCLTests
             SaveAndJsonTests.Run();
             AudioAndKeybindTests.Run();
             HudAndNetworkTests.Run();
+            SurvivalUpgradeTests.Run();
 
             Console.WriteLine($"\nTOTAL: {passed} PASSED, {failed} FAILED");
             return failed == 0 ? 0 : 1;

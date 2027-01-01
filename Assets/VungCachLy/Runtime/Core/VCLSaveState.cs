@@ -601,6 +601,7 @@ namespace VungCachLy.Core
         public bool flashlightOn;
         public bool crouching;
         public bool isDowned;
+        public bool isBleeding;
         public string equippedWeapon = "TayKhong";
         public Dictionary<string, int> weaponDurabilities = new Dictionary<string, int>();
         public Dictionary<string, int> inventoryCounts = new Dictionary<string, int>();
@@ -677,6 +678,7 @@ namespace VungCachLy.Core
     {
         public bool active;
         public bool isFollowing = true;
+        public int companionOrder;
         public float posX = -4.15f;
         public float posY = 16.5f;
         public float posZ = 20.52f;
@@ -737,6 +739,7 @@ namespace VungCachLy.Core
             story.beat = Math.Max(0, Math.Min((int)VCLChapter1Beat.Completed, story.beat));
             story.siphonedCount = (story.siphonedBike1 ? 1 : 0) + (story.siphonedBike2 ? 1 : 0);
             story.startingBatteryPercent = ClampFinite(story.startingBatteryPercent, 1f, 100f, 100f);
+            if (story.collectedLore == null) story.collectedLore = new List<string>();
             if (story.journalNotes == null) story.journalNotes = new List<string>();
 
             if (player == null) player = new VCLPlayerSaveData();
@@ -760,6 +763,7 @@ namespace VungCachLy.Core
             if (player.inventoryCounts == null) player.inventoryCounts = new Dictionary<string, int>();
 
             if (companion == null) companion = new VCLCompanionSaveData();
+            if (companion.companionOrder < 0 || companion.companionOrder > 2) companion.companionOrder = 0;
             companion.posX = VCLMiniJson.IsFinite(companion.posX) ? companion.posX : -4.15f;
             companion.posY = VCLMiniJson.IsFinite(companion.posY) ? companion.posY : 16.5f;
             companion.posZ = VCLMiniJson.IsFinite(companion.posZ) ? companion.posZ : 20.52f;
@@ -849,6 +853,9 @@ namespace VungCachLy.Core
                 ["hornTriggered"] = s.hornTriggered,
                 ["gasFilled"] = s.gasFilled,
                 ["bridgeCleared"] = s.bridgeCleared,
+                ["hasFloor5Fuse"] = s.hasFloor5Fuse,
+                ["floor5PowerRestored"] = s.floor5PowerRestored,
+                ["collectedLore"] = s.collectedLore ?? new List<string>(),
                 ["journalNotes"] = s.journalNotes ?? new List<string>(),
             };
 
@@ -866,6 +873,7 @@ namespace VungCachLy.Core
                 ["flashlightOn"] = p.flashlightOn,
                 ["crouching"] = p.crouching,
                 ["isDowned"] = p.isDowned,
+                ["isBleeding"] = p.isBleeding,
                 ["equippedWeapon"] = p.equippedWeapon ?? "TayKhong",
                 ["weaponDurabilities"] = p.weaponDurabilities ?? new Dictionary<string, int>(),
                 ["inventoryCounts"] = p.inventoryCounts ?? new Dictionary<string, int>(),
@@ -875,6 +883,7 @@ namespace VungCachLy.Core
             {
                 ["active"] = c.active,
                 ["isFollowing"] = c.isFollowing,
+                ["companionOrder"] = c.companionOrder,
                 ["posX"] = c.posX,
                 ["posY"] = c.posY,
                 ["posZ"] = c.posZ,
@@ -1007,6 +1016,9 @@ namespace VungCachLy.Core
                     hornTriggered = VCLMiniJson.GetBool(sObj, "hornTriggered", false),
                     gasFilled = VCLMiniJson.GetBool(sObj, "gasFilled", false),
                     bridgeCleared = VCLMiniJson.GetBool(sObj, "bridgeCleared", false),
+                    hasFloor5Fuse = VCLMiniJson.GetBool(sObj, "hasFloor5Fuse", false),
+                    floor5PowerRestored = VCLMiniJson.GetBool(sObj, "floor5PowerRestored", false),
+                    collectedLore = VCLMiniJson.GetStringList(sObj, "collectedLore"),
                     journalNotes = VCLMiniJson.GetStringList(sObj, "journalNotes"),
                 };
             }
@@ -1028,6 +1040,7 @@ namespace VungCachLy.Core
                     flashlightOn = VCLMiniJson.GetBool(pObj, "flashlightOn", false),
                     crouching = VCLMiniJson.GetBool(pObj, "crouching", false),
                     isDowned = VCLMiniJson.GetBool(pObj, "isDowned", false),
+                    isBleeding = VCLMiniJson.GetBool(pObj, "isBleeding", false),
                     equippedWeapon = VCLMiniJson.GetString(pObj, "equippedWeapon", "TayKhong"),
                     weaponDurabilities = VCLMiniJson.GetIntMap(pObj, "weaponDurabilities"),
                     inventoryCounts = VCLMiniJson.GetIntMap(pObj, "inventoryCounts"),
@@ -1041,6 +1054,7 @@ namespace VungCachLy.Core
                 {
                     active = VCLMiniJson.GetBool(cObj, "active", false),
                     isFollowing = VCLMiniJson.GetBool(cObj, "isFollowing", true),
+                    companionOrder = VCLMiniJson.GetInt(cObj, "companionOrder", 0),
                     posX = VCLMiniJson.GetFloat(cObj, "posX", -4.15f),
                     posY = VCLMiniJson.GetFloat(cObj, "posY", 16.5f),
                     posZ = VCLMiniJson.GetFloat(cObj, "posZ", 20.52f),

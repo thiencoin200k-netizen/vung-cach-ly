@@ -24,6 +24,8 @@ namespace VungCachLy
         public float brightness;
         public int width, height;
         public int windowMode;
+        public int touchControlsMode; // 0 = Auto (mobile), 1 = Always On, 2 = Off
+        public float touchSensitivity = 0.28f;
         public VCLSettingsData Copy() => JsonUtility.FromJson<VCLSettingsData>(JsonUtility.ToJson(this));
     }
 

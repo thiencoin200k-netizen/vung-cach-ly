@@ -1,0 +1,57 @@
+name: Build Android APK (Vùng Cách Ly Ch1 → Hầm B1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      buildType:
+        description: "Loại bản dựng Android"
+        required: false
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
+  push:
+    tags:
+      - "v*-android"
+
+jobs:
+  build-android-apk:
+    name: Unity 6 Android APK (ARM64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+
+      - name: Build APK via GameCI Unity Builder
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.6.11f1
+          targetPlatform: Android
+          buildMethod: VungCachLy.Editor.VCLAndroidBuildMenu.BuildAndroidCli
+          buildsPath: Builds/Android
+          buildName: VungCachLy-Ch1-B1
+          androidAppBundle: false
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VungCachLy-Ch1-B1-Android-APK
+          path: Builds/Android/**/*.apk
+          if-no-files-found: error
+          retention-days: 30

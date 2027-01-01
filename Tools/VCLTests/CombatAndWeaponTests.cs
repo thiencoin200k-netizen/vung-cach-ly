@@ -14,7 +14,7 @@ namespace VCLTests
 
             // Catalog counts preserved (Chapter 1 melee-only contract)
             Program.Assert(VCLWeaponCatalog.Weapons.Count == 6, "Weapons catalog keeps exactly 6 melee weapons");
-            Program.Assert(VCLWeaponCatalog.Items.Count == 11, "Items catalog keeps exactly 11 items");
+            Program.Assert(VCLWeaponCatalog.Items.Count == 20, "Items catalog keeps 20 items (11 core + 5 crafting mats + 4 crafted)");
             Program.Assert(VCLWeaponCatalog.GetItem(VCLItemId.PinDuPhong).DisplayName.Contains("+55%"),
                 "PinDuPhong display label updated to (+55%)");
 

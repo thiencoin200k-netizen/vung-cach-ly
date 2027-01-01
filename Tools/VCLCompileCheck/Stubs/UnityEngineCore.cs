@@ -627,14 +627,32 @@ namespace UnityEngine
         public static Color Lerp(Color a, Color b, float t) => b;
     }
 
-    public struct Rect
+    public struct Rect : IEquatable<Rect>
     {
         public float x;
         public float y;
         public float width;
         public float height;
+        public float xMin => x;
+        public float yMin => y;
+        public float xMax => x + width;
+        public float yMax => y + height;
         public Rect(float x, float y, float width, float height) { this.x = x; this.y = y; this.width = width; this.height = height; }
         public bool Contains(Vector2 point) => point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
+        public bool Equals(Rect other) => x == other.x && y == other.y && width == other.width && height == other.height;
+        public override bool Equals(object obj) => obj is Rect other && Equals(other);
+        public override int GetHashCode() => x.GetHashCode() ^ y.GetHashCode() ^ width.GetHashCode() ^ height.GetHashCode();
+        public static bool operator ==(Rect lhs, Rect rhs) => lhs.Equals(rhs);
+        public static bool operator !=(Rect lhs, Rect rhs) => !lhs.Equals(rhs);
+    }
+
+    public static class RectTransformUtility
+    {
+        public static bool ScreenPointToLocalPointInRectangle(RectTransform rect, Vector2 screenPoint, Camera cam, out Vector2 localPoint)
+        {
+            localPoint = Vector2.zero;
+            return true;
+        }
     }
 
     public struct Bounds
@@ -728,11 +746,18 @@ namespace UnityEngine
         public static float unscaledTime { get; set; }
     }
 
+    public static class SleepTimeout
+    {
+        public const int NeverSleep = -1;
+        public const int SystemSetting = -2;
+    }
+
     public static class Application
     {
         public static string dataPath => string.Empty;
         public static string persistentDataPath => string.Empty;
         public static bool isPlaying => true;
+        public static bool isMobilePlatform => false;
         public static bool runInBackground { get; set; }
         public static int targetFrameRate { get; set; }
         public static void Quit() { }
@@ -762,6 +787,8 @@ namespace UnityEngine
     {
         public static int width { get; set; } = 1920;
         public static int height { get; set; } = 1080;
+        public static Rect safeArea => new Rect(0f, 0f, width, height);
+        public static int sleepTimeout { get; set; } = SleepTimeout.SystemSetting;
         public static bool fullScreen { get; set; }
         public static FullScreenMode fullScreenMode { get; set; } = FullScreenMode.FullScreenWindow;
         public static Resolution[] resolutions => Array.Empty<Resolution>();
@@ -1002,6 +1029,11 @@ namespace UnityEngine
     public sealed class ReflectionProbe : Behaviour
     {
         public Vector3 size { get; set; }
+        public Vector3 center { get; set; }
+        public float blendDistance { get; set; }
+        public int resolution { get; set; }
+        public float intensity { get; set; }
+        public int importance { get; set; }
         public bool boxProjection { get; set; }
         public ReflectionProbeMode mode { get; set; }
         public ReflectionProbeRefreshMode refreshMode { get; set; }

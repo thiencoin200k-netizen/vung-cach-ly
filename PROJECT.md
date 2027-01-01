@@ -5,7 +5,7 @@ Deliver a complete, cohesive, high-quality **Unity 6 (`6000.6.11f1`, URP `17.6.0
 
 - **100% focus on the main Unity 6 repo.** Do NOT modify or continue `vung_cach_ly_3d_preview.html`.
 - **Visual bar:** Match or exceed the approved preview (warm/cool chiaroscuro, high-res PBR textures, planar floor/puddle reflections, wet raindrop glass, volumetric flashlight & fog, blackout contrast, glowing Vietnamese screens & emerald PCCC EXIT signs, overcast rainy Cần Thơ skyline, articulated characters/zombies/weapons).
-- **Environment constraint:** No Unity Editor or Blender on this VM. Strict **C# 9**, verified via `Tools/VCLTests` + `Tools/VCLCompileCheck` + `Tools/VCLE2E` + headless Three.js/Playwright GLB inspection + static Unity/URP/shader/audio/font/`.meta` audits.
+- **Environment constraint:** No Unity Editor on this VM (**Blender 4.0.2 headless** supported via `apt` for brand-new character/hero modeling & Cycles baking). Strict **C# 9**, verified via `Tools/VCLTests` + `Tools/VCLCompileCheck` + `Tools/VCLE2E` + Blender renders / headless GLB inspection + static Unity/URP/shader/audio/font/`.meta` audits.
 - **Keep `node_modules` OUT of the Unity repo.** (`THREE_NM=/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/a193a90d-e9c8-4f2d-8930-9c2d9f5f9ca6/scratch/vcl3d/node_modules`)
 
 ---

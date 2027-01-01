@@ -37,6 +37,11 @@ namespace VungCachLy
         public float holdProgress;
         public bool crouching;
         public bool IsDowned { get; private set; }
+        public bool IsBleeding { get; private set; }
+        public bool IsGrabbed { get; private set; }
+        public bool IsHiddenInCover { get; set; }
+        public float HeavyCharge01 { get; private set; }
+        public bool TouchControlsActive => touchModeEnabled;
         public float BleedoutRemaining { get; private set; }
         public float ReviveProgress { get; set; }
         public int TimesDowned { get; private set; }
@@ -61,13 +66,26 @@ namespace VungCachLy
         float nextMeleeTime;
         float nextNoiseTime;
         float nextPingTime;
+        float nextShoveTime;
         float stepDistanceAccum;
+        float attackHoldTime;
+        bool attackCharging;
+        float grabEscapeProgress;
+        VCLZombieController activeGrabber;
+        bool quickTurning;
+        float quickTurnRemaining;
+        float quickTurnSpeed;
+        bool touchModeEnabled;
+        Vector2 touchMove;
+        bool touchSprint;
+        Vector2 touchLookPending;
         bool staminaExhausted;
         bool bufferedMelee;
         float bufferedMeleeUntil;
         GameObject equippedWeaponVisual;
         VCLWeaponId lastVisualWeapon = VCLWeaponId.TayKhong;
         VCLStoryDirector cachedDirector;
+        VCLCompanionAI cachedCompanion;
         CharacterController body;
         VCLMotion tuning;
         VCLArms arms;
@@ -130,7 +148,7 @@ namespace VungCachLy
         bool grounded, bodyVisible;
         int resumeFrame = -1;
         public bool Captured => !VCLSession.Instance.Paused && !VCLSettings.Instance.IsOpen
-            && Cursor.lockState == CursorLockMode.Locked && Time.frameCount != resumeFrame;
+            && (touchModeEnabled || Cursor.lockState == CursorLockMode.Locked) && Time.frameCount != resumeFrame;
         Vector3 fall;
         Vector3 previous;
         string clip = "";
@@ -189,6 +207,7 @@ namespace VungCachLy
             var session = VCLSession.Instance;
             if (session == null || !session.Playing) return;
             if (cachedDirector == null) cachedDirector = FindAnyObjectByType<VCLStoryDirector>();
+            if (cachedCompanion == null) cachedCompanion = FindAnyObjectByType<VCLCompanionAI>();
 
             if (local && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
@@ -198,9 +217,30 @@ namespace VungCachLy
                 return;
             }
 
-            if (IsDowned && !session.Paused)
+            if (!session.Paused)
             {
-                BleedoutRemaining = Mathf.Max(0f, BleedoutRemaining - Time.deltaTime);
+                if (IsDowned)
+                    BleedoutRemaining = Mathf.Max(0f, BleedoutRemaining - Time.deltaTime);
+                else if (IsBleeding)
+                {
+                    hp = Mathf.Max(1f, hp - 1.5f * Time.deltaTime);
+                }
+
+                if (quickTurning)
+                {
+                    float step = quickTurnSpeed * Time.deltaTime;
+                    if (step >= quickTurnRemaining)
+                    {
+                        yaw += quickTurnRemaining;
+                        quickTurnRemaining = 0f;
+                        quickTurning = false;
+                    }
+                    else
+                    {
+                        yaw += step;
+                        quickTurnRemaining -= step;
+                    }
+                }
             }
 
             if (local)
@@ -210,33 +250,41 @@ namespace VungCachLy
                 lookRate = Vector2.zero;
                 if (Captured && !IsDowned)
                 {
+                    var config = VCLSettings.Instance.Current;
                     var keyboard = Keyboard.current;
                     if (keyboard != null)
                     {
                         intent = Vector2.ClampMagnitude(new Vector2(
                             (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
                             (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)), 1);
-                        var config = VCLSettings.Instance.Current;
                         if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame) runLatched = !runLatched;
                         bool wantSprint = config.toggleRun ? runLatched : keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
-                        sprint = wantSprint && !staminaExhausted && !crouching;
+                        sprint = wantSprint && !staminaExhausted && !crouching && !IsGrabbed;
 
-                        // Melee works in BOTH FPS and TPS!
-                        bool fPressed = keyboard.fKey.wasPressedThisFrame;
-                        bool lmbPressed = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
-                        if (fPressed)
+                        // Charged Heavy Strike (hold LMB or F >= 0.45s) vs Light / Stealth Backstab
+                        bool fDown = keyboard.fKey.isPressed;
+                        bool lmbDown = Mouse.current != null && Mouse.current.leftButton.isPressed && !touchModeEnabled;
+                        bool fReleased = keyboard.fKey.wasReleasedThisFrame;
+                        bool lmbReleased = Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame && !touchModeEnabled;
+
+                        if ((fDown || lmbDown) && !IsGrabbed)
                         {
+                            attackCharging = true;
+                            attackHoldTime += Time.deltaTime;
+                            HeavyCharge01 = Mathf.Clamp01(attackHoldTime / 0.45f);
+                        }
+                        if ((fReleased || lmbReleased) && attackCharging)
+                        {
+                            bool heavy = attackHoldTime >= 0.45f;
+                            attackCharging = false;
+                            attackHoldTime = 0f;
+                            HeavyCharge01 = 0f;
                             if (!thirdPerson && arms != null)
                             {
                                 if (Inventory.EquippedWeapon == VCLWeaponId.TayKhong) arms.TryPush();
                                 else arms.TriggerMeleeSwing();
                             }
-                            QueueOrExecuteMelee();
-                        }
-                        if (lmbPressed)
-                        {
-                            if (!thirdPerson && arms != null) arms.TriggerMeleeSwing();
-                            QueueOrExecuteMelee();
+                            QueueOrExecuteMelee(heavy ? VCLMeleeStrikeType.Heavy : VCLMeleeStrikeType.Light);
                         }
                         if (bufferedMelee && Time.time <= bufferedMeleeUntil && Time.time >= nextMeleeTime)
                         {
@@ -250,8 +298,11 @@ namespace VungCachLy
                         else if (keyboard.leftCtrlKey.wasReleasedThisFrame) crouching = false;
 
                         if (keyboard.hKey.wasPressedThisFrame) TryUseHealing();
+                        if (keyboard.nKey.wasPressedThisFrame) TryUseBandage();
                         if (keyboard.uKey.wasPressedThisFrame) TryDrinkWater();
                         if (keyboard.bKey.wasPressedThisFrame) TryUseBattery();
+                        if (keyboard.xKey.wasPressedThisFrame) TryQuickTurn180();
+                        if (keyboard.zKey.wasPressedThisFrame && cachedCompanion != null) cachedCompanion.CycleOrder(session);
 
                         bool hasStoryChoice = cachedDirector != null && cachedDirector.Story != null && cachedDirector.Story.ActiveChoice != null;
                         if (!hasStoryChoice)
@@ -262,7 +313,11 @@ namespace VungCachLy
                             else if (keyboard.digit4Key.wasPressedThisFrame) TrySelectSlot(4);
                         }
 
-                        if (keyboard.qKey.wasPressedThisFrame || (Mouse.current != null && Mouse.current.middleButton.wasPressedThisFrame))
+                        if (keyboard.qKey.wasPressedThisFrame)
+                        {
+                            if (!TryShove()) TryEmitPing();
+                        }
+                        if (Mouse.current != null && Mouse.current.middleButton.wasPressedThisFrame)
                             TryEmitPing();
 
                         if (keyboard.vKey.wasPressedThisFrame)
@@ -271,16 +326,39 @@ namespace VungCachLy
                             UpdateVisibility();
                         }
 
+                        if (IsGrabbed && keyboard.eKey.wasPressedThisFrame)
+                        {
+                            grabEscapeProgress += 0.36f;
+                            if (grabEscapeProgress >= 1f) ReleaseGrab(true);
+                        }
+
                         // Co-op manual revive when holding E near downed partner
                         UpdatePartnerRevive(session, keyboard.eKey.isPressed);
                     }
-                    if (Mouse.current != null)
+
+                    // Merge Android touch joystick & drag-look inputs cleanly
+                    if (touchModeEnabled)
+                    {
+                        if (touchMove.sqrMagnitude > 0.01f)
+                        {
+                            intent = Vector2.ClampMagnitude(touchMove, 1f);
+                            sprint = touchSprint && !staminaExhausted && !crouching && !IsGrabbed;
+                        }
+                        if (touchLookPending.sqrMagnitude > 0.0001f)
+                        {
+                            float ts = config.touchSensitivity > 0.01f ? config.touchSensitivity : 0.28f;
+                            yaw += touchLookPending.x * ts * (config.invertX ? -1 : 1);
+                            pitch = Mathf.Clamp(pitch - touchLookPending.y * ts * (config.invertY ? -1 : 1), -69f, 71f);
+                            touchLookPending = Vector2.zero;
+                        }
+                    }
+
+                    if (!touchModeEnabled && Mouse.current != null)
                     {
                         var delta = Mouse.current.delta.ReadValue();
                         if (discardMouse) discardMouse = false;
                         else
                         {
-                            var config = VCLSettings.Instance.Current;
                             float dt = Mathf.Max(.0001f, Time.unscaledDeltaTime);
                             smoothDelta += delta;
                             var consumed = config.smoothMouse ? smoothDelta * (1 - Mathf.Exp(-55 * dt)) : smoothDelta;
@@ -291,12 +369,23 @@ namespace VungCachLy
                             pitch = Mathf.Clamp(pitch - consumed.y * config.sensitivity * (config.invertY ? -1 : 1), -69f, 71f);
                         }
                     }
+
+                    if (IsGrabbed)
+                    {
+                        intent = Vector2.zero;
+                        sprint = false;
+                        if (activeGrabber == null || activeGrabber.Brain == null || activeGrabber.Brain.State != VCLZombieState.Attack)
+                            ReleaseGrab(false);
+                    }
                 }
                 else
                 {
                     discardMouse = true;
                     smoothDelta = Vector2.zero;
                     runLatched = false;
+                    attackCharging = false;
+                    attackHoldTime = 0f;
+                    HeavyCharge01 = 0f;
                 }
                 lastInputTime = Time.unscaledTime;
                 session.SendControls(this);
@@ -471,23 +560,25 @@ namespace VungCachLy
             }
         }
 
-        void QueueOrExecuteMelee()
+        void QueueOrExecuteMelee(VCLMeleeStrikeType strikeType = VCLMeleeStrikeType.Light)
         {
-            if (Time.time >= nextMeleeTime) TryMeleeAttack();
+            if (Time.time >= nextMeleeTime) TryMeleeAttack(strikeType);
             else { bufferedMelee = true; bufferedMeleeUntil = Time.time + 0.18f; }
         }
 
-        public void TryMeleeAttack()
+        public void TryMeleeAttack() => TryMeleeAttack(VCLMeleeStrikeType.Light);
+
+        public void TryMeleeAttack(VCLMeleeStrikeType requestedType)
         {
             if (!view || IsDowned || Time.time < nextMeleeTime) return;
             var spec = VCLWeaponCatalog.GetWeapon(Inventory.EquippedWeapon);
-            if (stamina < spec.StaminaCost) return;
-            stamina = Mathf.Max(0f, stamina - spec.StaminaCost);
-            nextMeleeTime = Time.time + spec.SwingSeconds;
-            VCLZombieController.EmitNoise(transform.position, spec.NoiseRadius);
+            float stamCost = requestedType == VCLMeleeStrikeType.Heavy ? spec.StaminaCost * 1.45f : spec.StaminaCost;
+            if (stamina < stamCost) return;
+            stamina = Mathf.Max(0f, stamina - stamCost);
+            nextMeleeTime = Time.time + (requestedType == VCLMeleeStrikeType.Heavy ? spec.SwingSeconds * 1.25f : spec.SwingSeconds);
+            VCLZombieController.EmitNoise(transform.position, requestedType == VCLMeleeStrikeType.Heavy ? spec.NoiseRadius * 1.35f : spec.NoiseRadius);
             VCLAudioManager.Instance?.Play(VCLAudioCatalog.MeleeSwing, transform.position);
 
-            // Exclude Layer 8 (Player) so melee never hits self or co-op partner.
             int hitMask = ~(1 << 8);
             Vector3 origin = thirdPerson ? transform.position + Vector3.up * StandEyeOffset : view.transform.position;
             Vector3 fwd = view.transform.forward;
@@ -496,7 +587,19 @@ namespace VungCachLy
                 var z = hit.collider.GetComponentInParent<VCLZombieController>();
                 if (z)
                 {
-                    var outcome = z.ApplyMelee(spec, Inventory, fwd);
+                    var actualType = requestedType;
+                    if (requestedType == VCLMeleeStrikeType.Light && crouching && z.Brain != null &&
+                        (z.Brain.State == VCLZombieState.Idle || z.Brain.State == VCLZombieState.Investigate))
+                    {
+                        float dotBehind = Vector3.Dot(z.transform.forward, fwd);
+                        if (dotBehind > 0.35f) actualType = VCLMeleeStrikeType.StealthBackstab;
+                    }
+                    var outcome = z.ApplyMelee(spec, Inventory, fwd, actualType);
+                    if (actualType == VCLMeleeStrikeType.StealthBackstab)
+                        VCLSession.Instance?.ShowMessage("Đòn lén sau lưng! (2.2× sát thương · giảm ồn)");
+                    else if (actualType == VCLMeleeStrikeType.Heavy)
+                        VCLSession.Instance?.ShowMessage("Đòn đánh mạnh!");
+
                     string hitEv = spec.Id == VCLWeaponId.ChaoGang || spec.Id == VCLWeaponId.XaBeng || spec.Id == VCLWeaponId.BinhPCCC
                         ? VCLAudioCatalog.MeleeClang : VCLAudioCatalog.MeleeHit;
                     VCLAudioManager.Instance?.Play(hitEv, hit.point);
@@ -513,16 +616,97 @@ namespace VungCachLy
             VCLSession.Instance?.BroadcastCombat(playerId, true, false, spec.Id.ToString(), false, "", 0f, fwd);
         }
 
+        public bool TryShove()
+        {
+            if (!view || IsDowned || Time.time < nextShoveTime) return false;
+            if (IsGrabbed)
+            {
+                nextShoveTime = Time.time + 0.65f;
+                ReleaseGrab(true);
+                return true;
+            }
+            if (stamina < 8f) return false;
+            int hitMask = ~(1 << 8);
+            Vector3 origin = thirdPerson ? transform.position + Vector3.up * StandEyeOffset : view.transform.position;
+            Vector3 fwd = view.transform.forward;
+            if (Physics.SphereCast(origin, 0.42f, fwd, out var hit, 2.2f, hitMask, QueryTriggerInteraction.Ignore))
+            {
+                var z = hit.collider.GetComponentInParent<VCLZombieController>();
+                if (z)
+                {
+                    stamina = Mathf.Max(0f, stamina - 8f);
+                    nextShoveTime = Time.time + 0.72f;
+                    if (!thirdPerson && arms != null) arms.TryPush();
+                    var spec = VCLWeaponCatalog.GetWeapon(VCLWeaponId.TayKhong);
+                    z.ApplyMelee(spec, Inventory, fwd, VCLMeleeStrikeType.Shove);
+                    VCLAudioManager.Instance?.Play(VCLAudioCatalog.MeleeSwing, transform.position);
+                    VCLSession.Instance?.ShowMessage("Đã đẩy lùi kẻ nhiễm bệnh!");
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void TryQuickTurn180()
+        {
+            if (IsDowned || IsGrabbed || quickTurning) return;
+            quickTurning = true;
+            quickTurnRemaining = 180f;
+            quickTurnSpeed = 180f / 0.22f;
+        }
+
+        public void TryInflictBleed()
+        {
+            if (IsDowned || IsBleeding) return;
+            IsBleeding = true;
+            VCLSession.Instance?.ShowMessage("Bị rách da chảy máu! Bấm [N] dùng Băng gạc hoặc [H] Hộp sơ cứu để cầm máu.");
+        }
+
+        public void TryGrab(VCLZombieController grabber)
+        {
+            if (IsDowned || IsGrabbed || !grabber) return;
+            IsGrabbed = true;
+            activeGrabber = grabber;
+            grabEscapeProgress = 0f;
+            VCLSession.Instance?.ShowMessage("BỊ TÓM! Bấm [Q] đẩy ra hoặc nhấn liên tục [E] để vùng vẫy!");
+        }
+
+        public void ReleaseGrab(bool staggerGrabber)
+        {
+            var g = activeGrabber;
+            IsGrabbed = false;
+            activeGrabber = null;
+            grabEscapeProgress = 0f;
+            if (staggerGrabber && g && g.Brain != null && g.Brain.State != VCLZombieState.Downed)
+            {
+                g.ApplyMelee(VCLWeaponCatalog.GetWeapon(VCLWeaponId.TayKhong), null, transform.forward, VCLMeleeStrikeType.Shove);
+                VCLSession.Instance?.ShowMessage("Đã vùng thoát khỏi tụi nhiễm bệnh!");
+            }
+        }
+
+        public void SetTouchControlsEnabled(bool enabled) { touchModeEnabled = enabled; }
+        public void SetTouchMove(Vector2 move, bool sprinting) { touchMove = move; touchSprint = sprinting; }
+        public void AddTouchLook(Vector2 delta) { touchLookPending += delta; }
+        public void SetTouchCrouch(bool state) { crouching = state; }
+        public void ToggleTouchCrouch() { crouching = !crouching; }
+        public void ClearBleedForRestore(bool bleeding) { IsBleeding = bleeding; }
+
         public void TryThrowDistraction()
         {
-            if (!view || IsDowned || !Inventory.ConsumeItem(VCLItemId.LonBia, 1)) return;
+            if (!view || IsDowned) return;
+            VCLItemId thrownId;
+            if (Inventory.ConsumeItem(VCLItemId.ChaiThuyTinh, 1)) thrownId = VCLItemId.ChaiThuyTinh;
+            else if (Inventory.ConsumeItem(VCLItemId.LonBia, 1)) thrownId = VCLItemId.LonBia;
+            else return;
+
             BeerCansThrown++;
-            float radius = VCLWeaponCatalog.GetItem(VCLItemId.LonBia).NoiseRadius;
+            float radius = VCLWeaponCatalog.GetItem(thrownId).NoiseRadius;
             VCLAudioManager.Instance?.Play(VCLAudioCatalog.CanThrow, view.transform.position);
             StartCoroutine(SimulateBeerCanArc(view.transform.position + view.transform.forward * 0.45f,
                 view.transform.forward * 9.5f + Vector3.up * 2.8f, radius));
-            VCLSession.Instance?.ShowMessage("Đã ném lon bia đánh lạc hướng (" + Mathf.RoundToInt(radius) + " m).");
-            VCLSession.Instance?.BroadcastCombat(playerId, false, false, ActiveWeaponId, true, VCLItemId.LonBia.ToString(), 0f, view.transform.forward);
+            string nm = thrownId == VCLItemId.ChaiThuyTinh ? "chai thủy tinh" : "lon bia";
+            VCLSession.Instance?.ShowMessage("Đã ném " + nm + " đánh lạc hướng (" + Mathf.RoundToInt(radius) + " m).");
+            VCLSession.Instance?.BroadcastCombat(playerId, false, false, ActiveWeaponId, true, thrownId.ToString(), 0f, view.transform.forward);
         }
 
         IEnumerator SimulateBeerCanArc(Vector3 startPos, Vector3 initialVel, float noiseRadius)
@@ -572,9 +756,32 @@ namespace VungCachLy
         public bool TryUseHealing()
         {
             if (IsDowned) return false;
-            if (!Inventory.UseHealing(ref hp, CharacterSpec.MaxHp)) return false;
+            if (!Inventory.UseHealing(ref hp, CharacterSpec.MaxHp))
+            {
+                return TryUseBandage();
+            }
+            IsBleeding = false;
             VCLAudioManager.Instance?.Play(VCLAudioCatalog.Heal, transform.position);
-            VCLSession.Instance?.ShowMessage("Đã dùng hộp sơ cứu (+45 HP).");
+            VCLSession.Instance?.ShowMessage("Đã dùng hộp sơ cứu (+45 HP · cầm máu).");
+            return true;
+        }
+
+        public bool TryUseBandage()
+        {
+            if (IsDowned) return false;
+            bool bleed = IsBleeding;
+            if (!Inventory.UseBandage(ref hp, CharacterSpec.MaxHp, ref bleed)) return false;
+            IsBleeding = bleed;
+            VCLAudioManager.Instance?.Play(VCLAudioCatalog.Heal, transform.position);
+            VCLSession.Instance?.ShowMessage("Đã băng gạc cầm máu (+28 HP).");
+            return true;
+        }
+
+        public bool TryRepairWeapon()
+        {
+            if (IsDowned || !Inventory.RepairEquippedWeapon(0.60f)) return false;
+            VCLAudioManager.Instance?.Play(VCLAudioCatalog.UiConfirm, transform.position);
+            VCLSession.Instance?.ShowMessage("Đã sửa vũ khí (+60% độ bền).");
             return true;
         }
 
@@ -595,7 +802,7 @@ namespace VungCachLy
             if (!Inventory.UseBattery(ref bat01, 0.55f)) return false;
             flashlightBattery = Mathf.Clamp(bat01 * 100f, 0f, 100f);
             VCLAudioManager.Instance?.Play(VCLAudioCatalog.BatterySwap, transform.position);
-            VCLSession.Instance?.ShowMessage("Đã thay pin dự phòng (+55%).");
+            VCLSession.Instance?.ShowMessage("Đã thay pin dự phòng.");
             return true;
         }
 

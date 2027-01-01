@@ -33,7 +33,16 @@ namespace VungCachLy.Core
         CanXangDay,
         ChiaKhoaKhoB1,
         OngHutXang,
-        PinDuPhong
+        PinDuPhong,
+        VaiSach,
+        ConYTe,
+        BangKeo,
+        SatVun,
+        ChaiRong,
+        BangGac,
+        ChaiThuyTinh,
+        SuaVuKhi,
+        PinGhep
     }
 
     public enum VCLFirearmId
@@ -184,6 +193,15 @@ namespace VungCachLy.Core
             [VCLItemId.ChiaKhoaKhoB1] = new VCLItemSpec(VCLItemId.ChiaKhoaKhoB1, "Chìa kho máy phát B1 (Cô Sáu)", VCLItemCategory.KeyItem, maxStack: 1),
             [VCLItemId.OngHutXang] = new VCLItemSpec(VCLItemId.OngHutXang, "Ống hút xăng", VCLItemCategory.KeyItem, maxStack: 1),
             [VCLItemId.PinDuPhong] = new VCLItemSpec(VCLItemId.PinDuPhong, "Pin AA dự phòng (+55%)", VCLItemCategory.Consumable, maxStack: 3),
+            [VCLItemId.VaiSach] = new VCLItemSpec(VCLItemId.VaiSach, "Vải sạch (Nguyên liệu)", VCLItemCategory.KeyItem, maxStack: 8),
+            [VCLItemId.ConYTe] = new VCLItemSpec(VCLItemId.ConYTe, "Cồn y tế (Nguyên liệu)", VCLItemCategory.KeyItem, maxStack: 6),
+            [VCLItemId.BangKeo] = new VCLItemSpec(VCLItemId.BangKeo, "Băng keo điện (Nguyên liệu)", VCLItemCategory.KeyItem, maxStack: 6),
+            [VCLItemId.SatVun] = new VCLItemSpec(VCLItemId.SatVun, "Sắt vụn / Kẹp thép (Nguyên liệu)", VCLItemCategory.KeyItem, maxStack: 8),
+            [VCLItemId.ChaiRong] = new VCLItemSpec(VCLItemId.ChaiRong, "Chai thủy tinh rỗng (Nguyên liệu)", VCLItemCategory.KeyItem, maxStack: 6),
+            [VCLItemId.BangGac] = new VCLItemSpec(VCLItemId.BangGac, "Băng gạc cầm máu (+28 HP)", VCLItemCategory.Consumable, healAmount: 28f, maxStack: 4),
+            [VCLItemId.ChaiThuyTinh] = new VCLItemSpec(VCLItemId.ChaiThuyTinh, "Chai thủy tinh (Ném đánh lạc hướng 18 m)", VCLItemCategory.Distraction, noiseRadius: 18f, maxStack: 4),
+            [VCLItemId.SuaVuKhi] = new VCLItemSpec(VCLItemId.SuaVuKhi, "Bộ sửa vũ khí (+60% độ bền)", VCLItemCategory.Consumable, maxStack: 3),
+            [VCLItemId.PinGhep] = new VCLItemSpec(VCLItemId.PinGhep, "Pin ghép khẩn cấp (+40%)", VCLItemCategory.Consumable, maxStack: 3),
         };
 
         public static readonly Dictionary<VCLFirearmId, VCLFirearmSpec> Firearms = new Dictionary<VCLFirearmId, VCLFirearmSpec>
@@ -338,9 +356,37 @@ namespace VungCachLy.Core
             if (float.IsNaN(restore) || float.IsInfinity(restore) || restore <= 0f) return false;
             if (battery >= 1f) return false;
             bool consumed = ConsumeItem(VCLItemId.PinDuPhong, 1) || ConsumeItem(VCLItemId.DenPinDuPhong, 1);
-            if (!consumed) return false;
+            float actualRestore = restore;
+            if (!consumed)
+            {
+                if (ConsumeItem(VCLItemId.PinGhep, 1)) actualRestore = 0.40f;
+                else return false;
+            }
             float baseVal = Math.Max(0f, battery);
-            battery = Math.Max(0f, Math.Min(1f, baseVal + restore));
+            battery = Math.Max(0f, Math.Min(1f, baseVal + actualRestore));
+            return true;
+        }
+
+        public bool UseBandage(ref float hp, float maxHp, ref bool isBleeding)
+        {
+            if (!isBleeding && hp >= maxHp) return false;
+            if (!ConsumeItem(VCLItemId.BangGac, 1)) return false;
+            isBleeding = false;
+            hp = Math.Min(maxHp, hp + VCLWeaponCatalog.GetItem(VCLItemId.BangGac).HealAmount);
+            return true;
+        }
+
+        public bool RepairEquippedWeapon(float restoreRatio = 0.60f)
+        {
+            if (float.IsNaN(restoreRatio) || float.IsInfinity(restoreRatio) || restoreRatio <= 0f) return false;
+            var id = EquippedWeapon;
+            var spec = VCLWeaponCatalog.GetWeapon(id);
+            if (spec.IsUnbreakable) return false;
+            int cur = GetDurability(id);
+            if (cur >= spec.MaxDurability) return false;
+            if (!ConsumeItem(VCLItemId.SuaVuKhi, 1)) return false;
+            int add = Math.Max(1, (int)Math.Ceiling(spec.MaxDurability * restoreRatio));
+            weaponDurability[id] = Math.Min(spec.MaxDurability, cur + add);
             return true;
         }
 

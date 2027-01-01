@@ -16,6 +16,7 @@ namespace VungCachLy
     {
         public string zombieId = "";
         public string storyTag = "";
+        public VCLInfectedArchetype archetype = VCLInfectedArchetype.Walker;
         public float maxHp = 85f;
         public float moveSpeed = 1.65f;
         public float chaseSpeed = 2.65f;
@@ -44,7 +45,18 @@ namespace VungCachLy
         void Awake()
         {
             if (string.IsNullOrEmpty(zombieId)) zombieId = gameObject.name;
-            Brain = new VCLZombieBrain(maxHp);
+            var prof = VCLInfectedProfile.ForArchetype(archetype);
+            if (archetype != VCLInfectedArchetype.Walker)
+            {
+                maxHp = prof.MaxHp;
+                moveSpeed *= prof.MoveSpeedMult;
+                chaseSpeed *= prof.ChaseSpeedMult;
+                Brain = new VCLZombieBrain(archetype);
+            }
+            else
+            {
+                Brain = new VCLZombieBrain(maxHp);
+            }
             controller = GetComponent<CharacterController>();
             if (controller == null)
             {
@@ -166,8 +178,12 @@ namespace VungCachLy
                 if (!p || p.hp <= 0f || p.IsDowned) continue;
                 if (Mathf.Abs(transform.position.y - p.transform.position.y) > 2.2f) continue;
                 float d = Vector3.Distance(transform.position, p.transform.position);
-                float vr = VCLZombieBrain.ComputeVisionRange(blackout, flashOn && p.flashlightBattery > 0.5f && d < 12f);
-                if (p.crouching) vr *= 0.78f;
+                float vr = VCLZombieBrain.ComputeVisionRange(
+                    blackout,
+                    flashOn && p.flashlightBattery > 0.5f && d < 12f,
+                    p.crouching,
+                    p.IsHiddenInCover,
+                    Brain.Profile != null ? Brain.Profile.VisionMult : 1f);
                 if (d < vr && d < bestDist)
                 {
                     Vector3 eye = transform.position + Vector3.up * 1.45f;
@@ -260,7 +276,15 @@ namespace VungCachLy
                         nextAttack = Time.time + attackCooldown;
                         VCLAudioManager.Instance?.Play(VCLAudioCatalog.ZombieAttack, transform.position);
                         if (Vector3.Distance(transform.position, target.transform.position) <= 2.0f)
+                        {
                             target.TakeDamage(Brain.BiteDamage);
+                            var prof = Brain.Profile;
+                            if (prof != null)
+                            {
+                                if (UnityEngine.Random.value < prof.BleedChance) target.TryInflictBleed();
+                                if (!target.IsGrabbed && UnityEngine.Random.value < prof.GrabChance) target.TryGrab(this);
+                            }
+                        }
                     }
                 }
             }
@@ -310,7 +334,12 @@ namespace VungCachLy
 
         public VCLHitOutcome ApplyMelee(VCLWeaponSpec weapon, VCLInventoryState inv, Vector3 hitDir)
         {
-            var outcome = Brain.ReceiveMeleeHit(weapon, inv);
+            return ApplyMelee(weapon, inv, hitDir, VCLMeleeStrikeType.Light);
+        }
+
+        public VCLHitOutcome ApplyMelee(VCLWeaponSpec weapon, VCLInventoryState inv, Vector3 hitDir, VCLMeleeStrikeType strikeType)
+        {
+            var outcome = Brain.ReceiveMeleeHit(weapon, inv, strikeType);
             hitDir.y = 0f;
             if (hitDir.sqrMagnitude > 0.001f) knockVel = hitDir.normalized * outcome.Knockback;
             if (outcome.TriggeredStagger && !outcome.BecameDowned)
