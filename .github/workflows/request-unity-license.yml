@@ -1,0 +1,30 @@
+name: Request Unity License (.alf)
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  request-manual-activation-file:
+    name: Tạo file kích hoạt Unity 6 (.alf)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space for Unity Docker image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          df -h
+
+      - name: Request Unity manual activation file (.alf)
+        id: getManualLicenseFile
+        uses: game-ci/unity-request-activation-file@v2
+        with:
+          unityVersion: auto
+
+      - name: Upload Unity activation file (.alf)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Unity-Activation-File-ALF
+          path: ${{ steps.getManualLicenseFile.outputs.filePath }}
+          retention-days: 7
