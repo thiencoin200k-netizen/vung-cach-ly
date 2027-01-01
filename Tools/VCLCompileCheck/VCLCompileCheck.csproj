@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <DefineConstants>UNITY_EDITOR;UNITY_6000_0_OR_NEWER</DefineConstants>
+    <NoWarn>CS0169;CS0649;CS0414;CS0067</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Assets\VungCachLy\Runtime\**\*.cs" />
+    <Compile Include="..\..\Assets\VungCachLy\Editor\**\*.cs" Condition="$(DefineConstants.Contains('UNITY_EDITOR'))" />
+  </ItemGroup>
+</Project>

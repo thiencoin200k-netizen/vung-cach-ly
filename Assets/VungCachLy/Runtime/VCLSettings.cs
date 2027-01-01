@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using VungCachLy.Audio;
 
 namespace VungCachLy
 {
@@ -9,6 +10,10 @@ namespace VungCachLy
     public sealed class VCLSettingsData
     {
         public float fov = 78, distance = 2.1f, sensitivity = .14f, volume = .8f;
+        public float sfxVolume = 1f, musicVolume = .7f, ambienceVolume = .85f, voiceVolume = 1f;
+        public float horrorIntensity = 1f, subtitleScale = 1f;
+        public bool showSpeakerTag = true;
+        public string keybindsJson = "";
         public bool invertX, invertY, smoothMouse, toggleRun, headBob;
         public bool crosshair = true, hints = true, tutorial = true, autoHide;
         public bool reduceMotion, showFps, showStats, vsync = true;
@@ -74,6 +79,12 @@ namespace VungCachLy
             d.distance = Safe(d.distance, 1, 4, 2.1f);
             d.sensitivity = Safe(d.sensitivity, .02f, .5f, .14f);
             d.volume = Safe(d.volume, 0, 1, .8f);
+            d.sfxVolume = Safe(d.sfxVolume, 0, 1, 1f);
+            d.musicVolume = Safe(d.musicVolume, 0, 1, .7f);
+            d.ambienceVolume = Safe(d.ambienceVolume, 0, 1, .85f);
+            d.voiceVolume = Safe(d.voiceVolume, 0, 1, 1f);
+            d.horrorIntensity = Safe(d.horrorIntensity, 0, 1, 1f);
+            d.subtitleScale = Safe(d.subtitleScale, .8f, 1.4f, 1f);
             d.renderScale = Safe(d.renderScale, .5f, 1.5f, 1);
             d.shadowDistance = Safe(d.shadowDistance, 0, 100, 50);
             d.lod = Safe(d.lod, .5f, 2, 1);
@@ -94,7 +105,7 @@ namespace VungCachLy
         static float Safe(float v, float min, float max, float fallback) =>
             float.IsNaN(v) || float.IsInfinity(v) ? fallback : Mathf.Clamp(v, min, max);
 
-        // Sensitivity changes take effect immediately and persist independently of display confirmation.
+        // Kept for VCLControllerChecks programmatic testing; interactive UI edits Draft and commits via Apply().
         public void SetSensitivity(float value)
         {
             value = Safe(value, .02f, .5f, .14f);
@@ -114,7 +125,6 @@ namespace VungCachLy
             Status = "";
             if (!Backdrop && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && session.Players.TryGetValue(session.localId, out var actor) && actor.view)
             {
-                // Capture only the scene camera so the menu has no embedded gameplay HUD.
                 var camera = actor.view;
                 var target = RenderTexture.GetTemporary(480, 270, 24);
                 var oldTarget = camera.targetTexture;
@@ -147,6 +157,7 @@ namespace VungCachLy
 
         public void Cancel() { Draft = Current.Copy(); Status = "Đã hủy thay đổi."; }
         public void RestoreDefaults() { Draft = Defaults(); Status = "Chọn Áp dụng để lưu mặc định."; }
+
         public void Apply()
         {
             if (Confirming) return;
@@ -187,6 +198,10 @@ namespace VungCachLy
         public void ApplyRuntime(VCLSettingsData d, bool display)
         {
             AudioListener.volume = d.volume;
+            VCLAudioManager.Instance?.ApplyBusVolumes(d.volume, d.sfxVolume, d.musicVolume, d.ambienceVolume, d.voiceVolume);
+            var postFx = FindAnyObjectByType<VCLPostFXDirector>();
+            if (postFx != null) postFx.SetHorrorIntensity(d.horrorIntensity);
+
             QualitySettings.vSyncCount = d.vsync ? 1 : 0;
             Application.targetFrameRate = d.fps;
             QualitySettings.globalTextureMipmapLimit = d.texture;
@@ -223,8 +238,18 @@ namespace VungCachLy
             SetEffect<FilmGrain>(d.grain);
             SetEffect<Vignette>(d.vignette);
             SetEffect<ChromaticAberration>(d.aberration && !d.reduceMotion);
+            var tonemapping = profile.TryGet<Tonemapping>(out var tone) ? tone : profile.Add<Tonemapping>();
+            tonemapping.active = true;
+            tonemapping.mode.Override(TonemappingMode.ACES);
+            var splitToning = profile.TryGet<SplitToning>(out var split) ? split : profile.Add<SplitToning>();
+            splitToning.active = true;
+            splitToning.shadows.Override(new Color(.36f, .47f, .55f, 1f));
+            splitToning.highlights.Override(new Color(.60f, .52f, .42f, 1f));
+            splitToning.balance.Override(-10f);
             var exposure = profile.TryGet<ColorAdjustments>(out var color) ? color : profile.Add<ColorAdjustments>();
             exposure.postExposure.Override(d.brightness);
+            exposure.contrast.Override(10f);
+            exposure.saturation.Override(6f);
             if (display) Screen.SetResolution(d.width, d.height, Mode(d.windowMode));
             foreach (var actor in session.Players.Values) if (actor.local) ConfigureCamera(actor.view, d);
         }
@@ -233,14 +258,29 @@ namespace VungCachLy
         {
             var effect = profile.TryGet<T>(out var value) ? value : profile.Add<T>();
             effect.active = enabled;
-            if (effect is Bloom bloom) bloom.intensity.Override(enabled ? .25f : 0);
-            if (effect is MotionBlur blur) blur.intensity.Override(enabled ? .15f : 0);
-            if (effect is FilmGrain grain) grain.intensity.Override(enabled ? .1f : 0);
-            if (effect is Vignette vignette) vignette.intensity.Override(enabled ? .18f : 0);
-            if (effect is ChromaticAberration aberration) aberration.intensity.Override(enabled ? .08f : 0);
+            if (effect is Bloom bloom)
+            {
+                bloom.threshold.Override(1.1f);
+                bloom.intensity.Override(enabled ? .14f : 0);
+                bloom.scatter.Override(.55f);
+            }
+            if (effect is MotionBlur blur) blur.intensity.Override(enabled ? .12f : 0);
+            if (effect is FilmGrain grain)
+            {
+                grain.type.Override(FilmGrainLookup.Thin1);
+                grain.intensity.Override(enabled ? .08f : 0);
+                grain.response.Override(.85f);
+            }
+            if (effect is Vignette vignette)
+            {
+                vignette.intensity.Override(enabled ? .16f : 0);
+                vignette.smoothness.Override(.38f);
+            }
+            if (effect is ChromaticAberration aberration) aberration.intensity.Override(enabled ? .04f : 0);
         }
 
         public static FullScreenMode Mode(int value) => value == 2 ? FullScreenMode.Windowed : value == 1 ? FullScreenMode.FullScreenWindow : FullScreenMode.ExclusiveFullScreen;
+
         public void ConfigureCamera(Camera camera, VCLSettingsData data = null)
         {
             if (!camera) return;
@@ -261,6 +301,7 @@ namespace VungCachLy
         }
 
         void OnApplicationFocus(bool focus) { if (!focus && Confirming) RevertDisplay(); }
+
         void OnDestroy()
         {
             if (pipeline) { QualitySettings.renderPipeline = originalPipeline; Destroy(pipeline); }

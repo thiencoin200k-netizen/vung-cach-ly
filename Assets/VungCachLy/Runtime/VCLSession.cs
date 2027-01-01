@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using VungCachLy.Core;
 
 namespace VungCachLy
 {
@@ -18,6 +19,15 @@ namespace VungCachLy
         public bool Paused { get; private set; }
         public bool Online { get; private set; }
         public bool Authoritative => !Online || network == null || network.server;
+        public bool IsJoining => joining;
+        public bool IsNetworkConnected => network != null && network.connected;
+        public string ConnectionNote => note;
+        public string CurrentToast => Time.unscaledTime < messageUntil ? message : "";
+        public bool ExternalUIActive { get; set; }
+        public VCLInteractable AimedInteractable => aimed;
+        public float AimedHoldProgress => (aimed && aimed.household && aimed.household.holdSeconds > 0f)
+            ? Mathf.Clamp01(heldTime / aimed.household.holdSeconds) : 0f;
+
         public int localId = 1;
         VCLNetwork network;
         string address = "127.0.0.1";
@@ -25,29 +35,39 @@ namespace VungCachLy
         string message = "";
         float messageUntil;
         float nextSnapshot;
+        float nextVitalsSync;
+        public event Action<int, string, bool> InteractionChanged;
+        public event Action<int, bool> PlayerConnectionChanged;
+        public event Action<bool> OnMenuStateChanged;
+        public event Action<VCLPingData> OnRemotePing;
         public LayerMask interactionLayers = 1;
         [Min(.25f)] public float interactionReach = 2.35f;
-        VCLInteractable aimed,holdingTarget;
+        VCLInteractable aimed, holdingTarget;
         float heldTime;
-        void RequestUse(VCLInteractable item,Vector3 point)
+
+        void RequestUse(VCLInteractable item, Vector3 point)
         {
-            if (Authoritative) Interact(localId,item.interactionId,point);
-            else Send(new VCLPacket{kind="interact",target=item.interactionId,point=point,enabled=!item.state});
+            if (Authoritative) Interact(localId, item.interactionId, point);
+            else Send(new VCLPacket { kind = "interact", target = item.interactionId, point = point, enabled = !item.state });
         }
+
         public void RefreshHeld(int id)
         {
             foreach (var item in Interactions.Values)
-                if (item.household && item.household.owner==id) item.household.UpdateCarry();
+                if (item.household && item.household.owner == id) item.household.UpdateCarry();
         }
+
         void ReleaseHeld(int id)
         {
             foreach (var item in Interactions.Values)
-                if (item.household && item.household.owner==id)
+                if (item.household && item.household.owner == id)
                 {
-                    item.household.owner=0; item.SetState(false,false);
-                    Send(new VCLPacket {kind="state",target=item.interactionId});
+                    item.household.owner = 0;
+                    item.SetState(false, false);
+                    Send(new VCLPacket { kind = "state", target = item.interactionId });
                 }
         }
+
         GUIStyle titleStyle, bodyStyle;
         bool joining;
         VCLSettings settings;
@@ -64,6 +84,85 @@ namespace VungCachLy
             foreach (var item in Interactions.Values) item.SetState(item.state, false);
         }
 
+        public void StartSolo() => Solo();
+        public void StartHost(int port = 28760)
+        {
+            if (joining || Playing) return;
+            try
+            {
+                network = new VCLNetwork();
+                network.Host(port);
+                Online = true;
+                localId = 1;
+                StartGame();
+                Spawn(1);
+            }
+            catch (Exception e) { ResetSession(e.Message); }
+        }
+
+        public void StartJoin(string host, int port = 28760)
+        {
+            if (!string.IsNullOrWhiteSpace(host)) address = host.Trim();
+            if (joining || Playing) return;
+            network = new VCLNetwork();
+            Online = true;
+            joining = true;
+            localId = 2;
+            note = "Đang kết nối… Esc để hủy.";
+            network.Join(address.Trim(), port);
+        }
+
+        public void ContinueFromSave()
+        {
+            Solo();
+            var saveMgr = FindAnyObjectByType<VCLSaveManager>();
+            if (saveMgr != null && saveMgr.HasSave())
+            {
+                saveMgr.LoadLatest();
+            }
+            else
+            {
+                var director = FindAnyObjectByType<VCLStoryDirector>();
+                director?.LoadCheckpoint();
+            }
+        }
+
+        public void ReturnToMainMenu()
+        {
+            ResetSession("");
+            OnMenuStateChanged?.Invoke(true);
+        }
+
+        public void RestartCheckpoint()
+        {
+            if (!Playing) return;
+            SetPause(false);
+            var saveMgr = FindAnyObjectByType<VCLSaveManager>();
+            if (saveMgr != null && saveMgr.HasSave())
+            {
+                saveMgr.LoadLatest();
+                ShowMessage("Đã tải lại checkpoint gần nhất.");
+                return;
+            }
+            var director = FindAnyObjectByType<VCLStoryDirector>();
+            director?.LoadCheckpoint();
+            if (Players.TryGetValue(localId, out var p) && p)
+            {
+                p.ClearDownedAndRestore(p.CharacterSpec.MaxHp, p.CharacterSpec.MaxStamina);
+                p.Teleport(new Vector3(-4.95f, 16.5f, 20.52f));
+            }
+            ShowMessage("Đã khởi động lại từ đầu căn 0603.");
+        }
+
+        public void QuitGame()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
         public void Solo()
         {
             if (joining || Playing) return;
@@ -72,37 +171,20 @@ namespace VungCachLy
             StartGame();
             Spawn(1);
         }
-        public void Host()
-        {
-            if (joining || Playing) return;
-            try
-            {
-                network = new VCLNetwork();
-                network.Host();
-                Online = true;
-                localId = 1;
-                StartGame();
-                Spawn(1);
-            }
-            catch (Exception e) { ResetSession(e.Message); }
-        }
-        public void Join()
-        {
-            if (joining || Playing) return;
-            network = new VCLNetwork();
-            Online = true;
-            joining = true;
-            localId = 2;
-            note = "Đang kết nối… Esc để hủy.";
-            network.Join(address.Trim());
-        }
+
+        public void Host() => StartHost(VCLNetwork.Port);
+
+        public void Join() => StartJoin(address, VCLNetwork.Port);
+
         void StartGame()
         {
             Playing = true;
             joining = false;
             SetPause(false);
-            overview.gameObject.SetActive(false);
+            if (overview) overview.gameObject.SetActive(false);
+            OnMenuStateChanged?.Invoke(false);
         }
+
         public VCLPlayer Spawn(int id)
         {
             if (Players.TryGetValue(id, out var existing)) return existing;
@@ -130,12 +212,14 @@ namespace VungCachLy
                 actor.intent = Vector2.zero;
                 actor.sprint = false;
             }
-            aimed = holdingTarget = null; heldTime=0;
+            aimed = holdingTarget = null;
+            heldTime = 0;
+            OnMenuStateChanged?.Invoke(!Playing || Paused);
         }
 
         void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            if (!ExternalUIActive && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 if (settings.IsOpen) settingsMenu.Back();
                 else if (Playing) SetPause(!Paused);
@@ -149,44 +233,69 @@ namespace VungCachLy
                 var camera = actor.view.transform;
                 if (actor.Seat)
                 {
-                    aimed=actor.Seat.GetComponent<VCLInteractable>();
-                    if(Keyboard.current!=null && Keyboard.current.eKey.wasPressedThisFrame)RequestUse(aimed,aimed.transform.position);
+                    aimed = actor.Seat.GetComponent<VCLInteractable>();
+                    if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) RequestUse(aimed, aimed.transform.position);
                 }
-                else if (Physics.Raycast(camera.position, camera.forward, out RaycastHit hit, interactionReach + Vector3.Distance(camera.position,actor.transform.position+Vector3.up*1.61f), interactionLayers, QueryTriggerInteraction.Collide))
+                else if (Physics.Raycast(camera.position, camera.forward, out RaycastHit hit, interactionReach + Vector3.Distance(camera.position, actor.transform.position + Vector3.up * actor.StandEyeOffset), interactionLayers, QueryTriggerInteraction.Collide))
                 {
                     var target = hit.collider.GetComponentInParent<VCLInteractable>();
-                    if (target && (!target.household || target.household.owner==0 || target.household.owner==localId) && CanReach(actor, target, hit.point)) aimed = target;
-                    if (aimed && aimed.household && Keyboard.current!=null && Keyboard.current.rKey.wasPressedThisFrame && !string.IsNullOrEmpty(aimed.household.detail))
+                    if (target && (!target.household || target.household.owner == 0 || target.household.owner == localId) && CanReach(actor, target, hit.point)) aimed = target;
+                    if (aimed && aimed.household && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame && !string.IsNullOrEmpty(aimed.household.detail))
                         ShowMessage(aimed.household.detail);
-                    if (holdingTarget!=aimed || Keyboard.current==null || !Keyboard.current.eKey.isPressed)
-                    {holdingTarget=aimed;heldTime=0;}
-                    bool trigger=Keyboard.current!=null && Keyboard.current.eKey.wasPressedThisFrame;
-                    if(aimed && aimed.household && aimed.household.holdSeconds>0)
+                    if (holdingTarget != aimed || Keyboard.current == null || !Keyboard.current.eKey.isPressed)
+                    { holdingTarget = aimed; heldTime = 0; }
+                    bool trigger = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+                    if (aimed && aimed.household && aimed.household.holdSeconds > 0)
                     {
-                        float before=heldTime;
-                        if(Keyboard.current!=null && Keyboard.current.eKey.isPressed)heldTime+=Time.unscaledDeltaTime;
-                        trigger=before<aimed.household.holdSeconds && heldTime>=aimed.household.holdSeconds;
+                        float before = heldTime;
+                        if (Keyboard.current != null && Keyboard.current.eKey.isPressed) heldTime += Time.unscaledDeltaTime;
+                        trigger = before < aimed.household.holdSeconds && heldTime >= aimed.household.holdSeconds;
                     }
                     if (aimed && trigger)
                     {
-                        if (!aimed.household && !string.IsNullOrEmpty(aimed.inspection)) ShowMessage(aimed.inspection);
-                        else RequestUse(aimed,hit.point);
+                        if (!aimed.household && !string.IsNullOrEmpty(aimed.inspection))
+                        {
+                            ShowMessage(aimed.inspection);
+                            InteractionChanged?.Invoke(localId, aimed.interactionId, true);
+                        }
+                        else RequestUse(aimed, hit.point);
                     }
                 }
-                if(!aimed){holdingTarget=null;heldTime=0;}
+                if (!aimed) { holdingTarget = null; heldTime = 0; }
             }
             if (Online && network != null && network.connected && Authoritative && Time.unscaledTime >= nextSnapshot)
             {
                 nextSnapshot = Time.unscaledTime + .05f;
                 foreach (var player in Players.Values)
-                    Send(new VCLPacket { kind = "pose", id = player.playerId, position = player.transform.position, yaw = player.yaw });
+                {
+                    Send(new VCLPacket
+                    {
+                        kind = "pose",
+                        id = player.playerId,
+                        position = player.transform.position,
+                        yaw = player.yaw,
+                        pitch = player.pitch,
+                        crouch = player.crouching
+                    });
+                }
+            }
+            if (Online && network != null && network.connected && Authoritative && Time.unscaledTime >= nextVitalsSync)
+            {
+                nextVitalsSync = Time.unscaledTime + .25f;
+                foreach (var player in Players.Values)
+                {
+                    var vitals = VCLNetworkMessage.CreateVitals(
+                        player.playerId.ToString(), player.hp, player.stamina, player.IsDowned,
+                        player.ReviveProgress, false, Mathf.Clamp01(player.flashlightBattery / 100f));
+                    SendProtocol(vitals);
+                }
             }
         }
 
         public bool CanReach(VCLPlayer player, VCLInteractable target, Vector3 point)
         {
             if (!Finite(point)) return false;
-            Vector3 eye = player.transform.position + Vector3.up * 1.61f;
+            Vector3 eye = player.transform.position + Vector3.up * player.StandEyeOffset;
             Vector3 direction = point - eye;
             if (direction.magnitude > interactionReach || direction.sqrMagnitude < .0001f) return false;
             return Physics.Raycast(eye, direction.normalized, out RaycastHit hit, direction.magnitude + .04f, interactionLayers, QueryTriggerInteraction.Collide)
@@ -196,17 +305,17 @@ namespace VungCachLy
         public bool Interact(int id, string targetId, Vector3 point)
         {
             if (!Players.TryGetValue(id, out var actor) || targetId == null ||
-                !Interactions.TryGetValue(targetId, out var item) || (actor.Seat ? actor.Seat!=item.household : !CanReach(actor,item,point))
+                !Interactions.TryGetValue(targetId, out var item) || (actor.Seat ? actor.Seat != item.household : !CanReach(actor, item, point))
                 || (!item.household && !string.IsNullOrEmpty(item.inspection))) return false;
-            var home=item.household;
-            if(home && home.pulse && item.state)return false;
-            if(home && home.seat && item.state && !actor.CanStand()) return false;
+            var home = item.household;
+            if (home && home.pulse && item.state) return false;
+            if (home && home.seat && item.state && !actor.CanStand()) return false;
             if (home && (home.Portable || home.seat))
             {
-                if (home.owner!=0 && home.owner!=id) return false;
-                if (home.Portable && home.owner==0)
+                if (home.owner != 0 && home.owner != id) return false;
+                if (home.Portable && home.owner == 0)
                     foreach (var other in Interactions.Values)
-                        if (other.household && other.household.Portable && other.household.owner==id) return false;
+                        if (other.household && other.household.Portable && other.household.owner == id) return false;
             }
             if (item.Obstructed())
             {
@@ -214,31 +323,60 @@ namespace VungCachLy
                 else Send(new VCLPacket { kind = "message", message = "Lùi khỏi tầm mở cửa rồi thử lại." });
                 return false;
             }
-            if (home && (home.Portable || home.seat)) home.owner=item.state?0:id;
+            if (home && (home.Portable || home.seat)) home.owner = item.state ? 0 : id;
             item.SetState(!item.state, true);
-            string info=home ? (item.state?home.onMessage:home.offMessage) : null;
+            string info = home ? (item.state ? home.onMessage : home.offMessage) : null;
             if (!string.IsNullOrEmpty(info))
             {
-                if (id==localId) ShowMessage(info);
-                else Send(new VCLPacket{kind="message",message=info});
+                if (id == localId) ShowMessage(info);
+                else Send(new VCLPacket { kind = "message", message = info });
             }
-            Send(new VCLPacket { kind = "state", target = targetId, enabled = item.state, id=item.household?item.household.owner:0 });
+            Send(new VCLPacket { kind = "state", target = targetId, enabled = item.state, id = item.household ? item.household.owner : 0 });
+            InteractionChanged?.Invoke(id, targetId, item.state);
             return true;
         }
 
         internal void FinishPulse(VCLInteractable item)
         {
-            if (!Authoritative || !item.state || !item.household || !item.household.pulse)return;
-            item.SetState(false,false);
-            Send(new VCLPacket{kind="initial",target=item.interactionId,enabled=false});
+            if (!Authoritative || !item.state || !item.household || !item.household.pulse) return;
+            item.SetState(false, false);
+            Send(new VCLPacket { kind = "initial", target = item.interactionId, enabled = false });
         }
 
         public void SendControls(VCLPlayer actor)
         {
             if (!Online || Authoritative) return;
-            Send(new VCLPacket { kind = "input", axis = actor.intent, yaw = actor.yaw, sprint = actor.sprint });
+            Send(new VCLPacket
+            {
+                kind = "input",
+                axis = actor.intent,
+                yaw = actor.yaw,
+                pitch = actor.pitch,
+                crouch = actor.crouching,
+                sprint = actor.sprint
+            });
         }
+
+        public void BroadcastCombat(int playerId, bool swing, bool hit, string weaponId, bool throwItem, string itemId, float damage, Vector3 dir)
+        {
+            if (!Online || network == null || !network.connected) return;
+            var msg = VCLNetworkMessage.CreateCombat(playerId.ToString(), swing, hit, weaponId, throwItem, itemId, damage, dir.x, dir.y, dir.z);
+            SendProtocol(msg);
+        }
+
+        public void BroadcastPing(VCLPingData ping)
+        {
+            if (!Online || network == null || !network.connected) return;
+            SendProtocol(VCLNetworkMessage.CreatePing(ping.PlayerId, ping.X, ping.Y, ping.Z, ping.Label));
+        }
+
         void Send(VCLPacket packet) { network?.Send(JsonUtility.ToJson(packet)); }
+
+        void SendProtocol(VCLNetworkMessage msg)
+        {
+            if (network == null || !network.connected) return;
+            if (VCLNetworkProtocol.TrySerialize(msg, out var json, out _)) network.Send(json);
+        }
 
         void PumpNetwork()
         {
@@ -254,7 +392,8 @@ namespace VungCachLy
                         Send(new VCLPacket { kind = "spawn", id = 1 });
                         Send(new VCLPacket { kind = "spawn", id = 2 });
                         foreach (var item in Interactions.Values)
-                            Send(new VCLPacket { kind = "initial", target = item.interactionId, enabled = item.state, id=item.household?item.household.owner:0 });
+                            Send(new VCLPacket { kind = "initial", target = item.interactionId, enabled = item.state, id = item.household ? item.household.owner : 0 });
+                        PlayerConnectionChanged?.Invoke(2, true);
                     }
                     else { StartGame(); }
                     continue;
@@ -264,15 +403,23 @@ namespace VungCachLy
                     if (network.server && text == "DISCONNECTED")
                     {
                         ReleaseHeld(2);
-                        if (Players.TryGetValue(2, out var guest)) Destroy(guest.gameObject);
-                        Players.Remove(2);
-                        ShowMessage("Đồng đội đã rời phòng.");
+                        PlayerConnectionChanged?.Invoke(2, false);
+                        if (Players.TryGetValue(2, out var guest) && !guest.isCompanionAI) Destroy(guest.gameObject);
+                        if (!Players.TryGetValue(2, out var keep) || !keep.isCompanionAI) Players.Remove(2);
+                        ShowMessage("Đồng đội đã rời phòng — AI Mỹ tiếp quản.");
                     }
                     else ResetSession(text == "DISCONNECTED" ? "Máy chủ đã rời phòng." : text.Substring(6));
                     continue;
                 }
                 try
                 {
+                    // Check versioned VCLNetworkProtocol messages first (vitals / ping / combat / story)
+                    if (text.Contains("\"v\":") && VCLNetworkProtocol.TryDeserialize(text, out var proto, out _))
+                    {
+                        HandleProtocolMessage(proto);
+                        continue;
+                    }
+
                     var packet = JsonUtility.FromJson<VCLPacket>(text);
                     if (packet == null || string.IsNullOrEmpty(packet.kind)) continue;
                     if (network.server)
@@ -282,10 +429,13 @@ namespace VungCachLy
                         {
                             player.intent = Vector2.ClampMagnitude(packet.axis, 1);
                             player.yaw = packet.yaw;
+                            player.pitch = packet.pitch;
+                            player.crouching = packet.crouch;
                             player.sprint = packet.sprint;
                             player.lastInputTime = Time.unscaledTime;
                         }
-                        else if (packet.kind == "interact" && packet.target!=null && Interactions.TryGetValue(packet.target,out var requested) && requested.state!=packet.enabled) Interact(2, packet.target, packet.point);
+                        else if (packet.kind == "interact" && packet.target != null && Interactions.TryGetValue(packet.target, out var requested) && requested.state != packet.enabled)
+                            Interact(2, packet.target, packet.point);
                     }
                     else
                     {
@@ -296,13 +446,13 @@ namespace VungCachLy
                                 break;
                             case "pose":
                                 if (Players.TryGetValue(packet.id, out var actor) && Finite(packet.position) && Finite(packet.yaw))
-                                    actor.Receive(packet.position, packet.yaw);
+                                    actor.ReceivePose(packet.position, packet.yaw, packet.pitch, packet.crouch);
                                 break;
                             case "initial":
                             case "state":
                                 if (packet.target != null && Interactions.TryGetValue(packet.target, out var item))
                                 {
-                                    if(item.household) item.household.owner=packet.id;
+                                    if (item.household) item.household.owner = packet.id;
                                     item.SetState(packet.enabled, packet.kind != "initial");
                                 }
                                 break;
@@ -314,25 +464,54 @@ namespace VungCachLy
             }
         }
 
+        void HandleProtocolMessage(VCLNetworkMessage msg)
+        {
+            if (msg == null) return;
+            switch (msg.kind)
+            {
+                case VCLPacketKinds.Vitals:
+                    if (int.TryParse(msg.id, out int pid) && Players.TryGetValue(pid, out var p) && !Authoritative)
+                    {
+                        p.hp = msg.hp;
+                        p.stamina = msg.stamina;
+                        p.ReviveProgress = msg.reviveProgress;
+                        p.flashlightBattery = Mathf.Clamp(msg.battery * 100f, 0f, 100f);
+                    }
+                    break;
+                case VCLPacketKinds.Ping:
+                    var ping = new VCLPingData(msg.playerId, msg.x, msg.y, msg.z, msg.label, Time.time + 6f);
+                    OnRemotePing?.Invoke(ping);
+                    ShowMessage("Đồng đội đánh dấu: " + msg.label);
+                    break;
+                case VCLPacketKinds.Message:
+                    ShowMessage(msg.message);
+                    break;
+            }
+        }
+
         public void ResetSession(string reason)
         {
             network?.Dispose();
             network = null;
-            ReleaseHeld(1); ReleaseHeld(2);
+            ReleaseHeld(1);
+            ReleaseHeld(2);
             foreach (var actor in Players.Values) if (actor) Destroy(actor.gameObject);
             Players.Clear();
-            Playing = false; Online = false; joining = false;
+            Playing = false;
+            Online = false;
+            joining = false;
             SetPause(false);
-            overview.gameObject.SetActive(true);
+            if (overview) overview.gameObject.SetActive(true);
             note = reason;
         }
+
         public void ShowMessage(string value) { message = value ?? ""; messageUntil = Time.unscaledTime + 7; }
         static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
         static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);
 
         void OnGUI()
         {
-            if (settings && settings.IsOpen) return;
+            if (ExternalUIActive || (settings && settings.IsOpen)) return;
             GUI.matrix = Matrix4x4.Scale(new Vector3(Screen.width / 1080f, Screen.height / 720f, 1));
             if (titleStyle == null)
             {
@@ -354,9 +533,9 @@ namespace VungCachLy
             }
             var config = settings.Current;
             bodyStyle.fontSize = Mathf.RoundToInt(16 * config.uiScale);
-            string role = localId == 1 ? "Thiên" : "Mỹ · avatar IT tạm";
+            string role = localId == 1 ? "Thiên" : "Mỹ";
             if (!Paused && !config.autoHide) GUI.Label(new Rect(22, 16, 1000, 90), role + " / " + (Online ? Players.Count + "/2 người" : "Một người")
-                + "\nHIỂN NAM · Căn 0603, tầng 6" + (config.tutorial ? "\nWASD Đi bộ   Shift Chạy   V FPS/TPS   E Tương tác   Esc Tạm dừng" : ""), bodyStyle);
+                + "\nHIÊN NAM · Căn 0603, tầng 6" + (config.tutorial ? "\nWASD Đi bộ   Shift Chạy   V FPS/TPS   E Tương tác   Esc Tạm dừng" : ""), bodyStyle);
             if (!Paused)
             {
                 if (config.crosshair)
@@ -365,8 +544,8 @@ namespace VungCachLy
                     GUI.Label(new Rect(532, 347, 48, 48), "·", titleStyle);
                     titleStyle.fontSize = 32;
                 }
-                if (aimed && config.hints) GUI.Label(new Rect(340, 387, 440, 36), (aimed.household && aimed.household.holdSeconds>0 ? "[Giữ E] " : "[E] ") + aimed.Prompt() + (aimed.household && !string.IsNullOrEmpty(aimed.household.detail) ? "   [R] Xem kỹ" : ""), bodyStyle);
-                if (Time.unscaledTime < messageUntil) GUI.Label(new Rect(280, 585, 520, 110), message, bodyStyle);
+                if (aimed && config.hints) GUI.Label(new Rect(340, 387, 440, 36), (aimed.household && aimed.household.holdSeconds > 0 ? "[Giữ E] " : "[E] ") + aimed.Prompt() + (aimed.household && !string.IsNullOrEmpty(aimed.household.detail) ? "   [R] Xem kỹ" : ""), bodyStyle);
+                if (Time.unscaledTime < messageUntil) GUI.Label(new Rect(280, 520, 520, 72), message, bodyStyle);
                 return;
             }
             GUI.Box(new Rect(0, 0, 1080, 720), "");
@@ -377,10 +556,12 @@ namespace VungCachLy
             if (GUILayout.Button("Cài đặt", GUILayout.Height(42))) settings.Open();
             GUILayout.EndArea();
         }
+
         void OnApplicationFocus(bool focused)
         {
             if (!focused && Playing && !Paused) SetPause(true);
         }
+
         void OnDestroy()
         {
             network?.Dispose();
@@ -391,5 +572,3 @@ namespace VungCachLy
         }
     }
 }
-
-

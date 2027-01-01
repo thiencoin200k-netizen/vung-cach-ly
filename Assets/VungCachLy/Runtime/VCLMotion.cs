@@ -79,6 +79,13 @@ namespace VungCachLy
             return true;
         }
 
+        public bool TriggerMeleeSwing()
+        {
+            if (pushTime < 0.35f) return false;
+            pushTime = 0;
+            return true;
+        }
+
         public void Draw(bool visible, Vector3 velocity, Vector2 lookRate, bool grounded,
             float landing, float clearance, float dt, bool reduce)
         {
@@ -102,13 +109,12 @@ namespace VungCachLy
             Sample("FP_Hold",holdBlend*(1-push),elapsed%3);
             Sample("FP_Push",push,Mathf.Clamp01(pushTime/.6f)*states["FP_Push"].length);
             animation.Sample();
-            foreach (var state in states.Values) state.enabled=false;
-            Sample("FP_Idle",1,elapsed%3); animation.Sample();
 
-            float strength=0;
+            float strength = reduce ? 0.2f : 1f;
             impact=Mathf.Max(impact*Mathf.Exp(-12*dt),Mathf.Clamp01(landing/8));
-            float bob=Mathf.Sin(phase*4*Mathf.PI)*Mathf.Clamp01(speed/tuning.walk)*.0015f*tuning.bob;
-            var target=new Vector3(0,bob-impact*.009f,0)*strength;
+            float breath = Mathf.Sin(elapsed * 2.1f) * 0.0012f;
+            float bob=Mathf.Sin(phase*4*Mathf.PI)*Mathf.Clamp01(speed/tuning.walk)*.0025f*tuning.bob;
+            var target=new Vector3(0,breath+bob-impact*.009f,0)*strength;
             target+=new Vector3(0,-.10f,-.085f)*(1-clearance);
             offset=Vector3.Lerp(offset,target,blend);
             var tilt=new Vector3(Mathf.Clamp(lookRate.y*.002f,-.6f,.6f),

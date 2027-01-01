@@ -2,11 +2,15 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using VungCachLy.Audio;
+using VungCachLy.Core;
 
 namespace VungCachLy
 {
     public sealed class VCLSettingsMenu : MonoBehaviour
     {
+        public bool ExternalUIActive { get; set; }
+
         readonly string[] categories = { "LỐI CHƠI", "ĐỒ HỌA", "ÂM THANH", "ĐIỀU KHIỂN", "TRỢ NĂNG" };
         VCLSettings settings;
         GUIStyle title, heading, body, muted, button, value;
@@ -31,7 +35,7 @@ namespace VungCachLy
 
         void Update()
         {
-            if (!settings.IsOpen || Keyboard.current == null) return;
+            if (ExternalUIActive || !settings.IsOpen || Keyboard.current == null) return;
             if (Keyboard.current.rKey.wasPressedThisFrame && !settings.Confirming) dialog = 2;
         }
 
@@ -41,7 +45,7 @@ namespace VungCachLy
             pixel = new Texture2D(1, 1);
             pixel.SetPixel(0, 0, Color.white);
             pixel.Apply();
-            var font = Resources.Load<Font>("VCLMenuFont");
+            var font = Resources.Load<Font>("Fonts/BeVietnamPro-Regular") ?? Resources.Load<Font>("VCLMenuFont");
             if (!font) font = Font.CreateDynamicFontFromOSFont("Segoe UI", 24);
             body = new GUIStyle(GUI.skin.label) { font = font, fontSize = 21, wordWrap = true, alignment = TextAnchor.MiddleLeft, normal = { textColor = ink } };
             title = new GUIStyle(body) { fontSize = 66, fontStyle = FontStyle.Bold };
@@ -72,7 +76,7 @@ namespace VungCachLy
 
         void OnGUI()
         {
-            if (!settings.IsOpen) return;
+            if (ExternalUIActive || !settings.IsOpen) return;
             Styles();
             GUI.depth = -10;
             GUI.matrix = Matrix4x4.Scale(new Vector3(Screen.width / 1920f, Screen.height / 1080f, 1));
@@ -81,7 +85,7 @@ namespace VungCachLy
             GUI.Label(new Rect(106, 55, 500, 40), "VÙNG CÁCH LY", heading);
             GUI.Label(new Rect(1580, 65, 270, 32), "CẦN THƠ  /  2030", muted);
             GUI.Label(new Rect(100, 126, 400, 94), "CÀI ĐẶT", title);
-            GUI.Label(new Rect(400, 168, 550, 35), "HIỂN NAM  /  CĂN 0603", muted);
+            GUI.Label(new Rect(400, 168, 550, 35), "HIÊN NAM  /  CĂN 0603", muted);
             bool enabled = GUI.enabled;
             GUI.enabled = dialog == 0 && !settings.Confirming;
             for (int i = 0; i < categories.Length; i++)
@@ -96,7 +100,7 @@ namespace VungCachLy
                 { category = i; scroll = Vector2.zero; selected = 43; }
             }
             GUI.Label(new Rect(470, 274, 780, 44), categories[category], heading);
-            float contentHeight = new[] { 720, 1590, 160, 350, 420 }[category];
+            float contentHeight = new[] { 720, 1590, 460, 520, 520 }[category];
             scroll = GUI.BeginScrollView(new Rect(470, 335, 840, 600), scroll, new Rect(0, 0, 815, contentHeight));
             rowY = 0;
             DrawRows();
@@ -178,25 +182,42 @@ namespace VungCachLy
             else if (category == 1) GraphicsRows(d);
             else if (category == 2)
             {
-                Section("Âm lượng");
-                d.volume = Slider("Âm lượng tổng", d.volume, 0, 1, "P0", "Điều chỉnh âm lượng của toàn bộ trò chơi qua AudioListener.");
+                Section("Âm lượng 5 kênh");
+                d.volume = Slider("Âm lượng tổng (Master)", d.volume, 0, 1, "P0", "Điều chỉnh âm lượng tổng của toàn bộ trò chơi.");
+                d.sfxVolume = Slider("Hiệu ứng chiến đấu & bước chân (SFX)", d.sfxVolume, 0, 1, "P0", "Tiếng đánh cận chiến, ném lon bia, mở cửa, bước chân, còi xe.");
+                d.musicVolume = Slider("Nhạc căng thẳng & nhịp tim (Music)", d.musicVolume, 0, 1, "P0", "Nhịp tim khi tụi nhiễm bệnh áp sát và tiếng rùng rợn.");
+                d.ambienceVolume = Slider("Môi trường mưa & hầm tối (Ambience)", d.ambienceVolume, 0, 1, "P0", "Tiếng mưa đập cửa kính, sấm xa, tiếng nhỏ giọt trong hầm B1.");
+                d.voiceVolume = Slider("Thoại & cảnh báo (Voice)", d.voiceVolume, 0, 1, "P0", "Tiếng gõ cửa bà Sáu, tiếng tụi nhiễm bệnh gầm, tín hiệu cảnh báo.");
+                Section("Kiểm tra kênh");
+                if (GUI.Button(new Rect(16, rowY + 4, 240, 38), "Thử tiếng SFX", button)) VCLAudioManager.Instance?.TestBus(VCLAudioBus.SFX);
+                if (GUI.Button(new Rect(272, rowY + 4, 240, 38), "Thử tiếng Ambience", button)) VCLAudioManager.Instance?.TestBus(VCLAudioBus.Ambience);
+                rowY += 54;
             }
             else if (category == 3)
             {
                 Section("Chuột");
-                settings.SetSensitivity(Slider("Độ nhạy chuột", d.sensitivity, .02f, .5f, "F2", "Áp dụng và lưu độ nhạy ngay khi thay đổi."));
+                d.sensitivity = Slider("Độ nhạy chuột", d.sensitivity, .02f, .5f, "F2", "Độ nhạy xoay camera (lưu khi bấm Áp dụng).");
                 d.invertX = Toggle("Đảo chiều trục X", d.invertX, "Đảo hướng nhìn ngang.");
                 d.invertY = Toggle("Đảo chiều trục Y", d.invertY, "Đảo hướng nhìn dọc.");
                 d.smoothMouse = Toggle("Làm mượt chuột", d.smoothMouse, "Làm dịu chuyển động camera bằng nội suy theo thời gian.");
-                Section("Bàn phím");
-                GUI.Label(new Rect(16, rowY, 790, 80), "WASD  Di chuyển     Shift  Chạy\nE  Tương tác     V  Đổi góc nhìn     Esc  Tạm dừng", muted);
+                Section("Bàn phím đầy đủ");
+                GUI.Label(new Rect(16, rowY, 790, 170),
+                    "WASD  Di chuyển    Shift  Chạy    Ctrl / C  Khom người (Stealth)\n" +
+                    "E / Giữ E  Tương tác / Hút xăng / Cứu đồng đội    LMB / F  Đánh cận chiến\n" +
+                    "G  Ném lon bia đánh lạc hướng    L / T  Bật/Tắt đèn pin\n" +
+                    "H  Hồi máu    U  Uống nước suối    B  Thay pin dự phòng\n" +
+                    "Tab  Túi đồ    J  Nhật ký    M  Sơ đồ tầng    Q / MMB  Đánh dấu    V  FPS/TPS    Esc  Tạm dừng", muted);
+                rowY += 175;
             }
             else
             {
-                Section("Hiển thị");
+                Section("Hiển thị & Phụ đề");
                 d.crosshairSize = Slider("Kích thước tâm ngắm", d.crosshairSize, .5f, 2, "F1", "Điều chỉnh kích thước tâm ngắm.");
                 d.uiScale = Slider("Kích thước HUD", d.uiScale, .8f, 1.3f, "P0", "Điều chỉnh cỡ chữ thông tin và gợi ý trong game.");
-                Section("Giảm khó chịu");
+                d.subtitleScale = Slider("Cỡ chữ phụ đề", d.subtitleScale, .8f, 1.4f, "P0", "Tăng cỡ chữ phụ đề thoại tiếng Việt.");
+                d.showSpeakerTag = Toggle("Hiện tên người nói", d.showSpeakerTag, "Hiển thị tên nhân vật (Thiên, Mỹ, Bà Sáu...) trước câu thoại.");
+                Section("Trợ năng & Kinh dị");
+                d.horrorIntensity = Slider("Mức độ hiệu ứng kinh dị", d.horrorIntensity, 0, 1, "P0", "Giảm độ rung tối góc, quang sai màu và hiệu ứng áp lực.");
                 d.reduceMotion = Toggle("Giảm chuyển động màn hình", d.reduceMotion, "Tắt chuyển động đầu, nhòe chuyển động và quang sai màu.");
             }
         }

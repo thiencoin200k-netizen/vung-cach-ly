@@ -25,3 +25,20 @@ Assets/_Recovery/
 Thumbs.db
 .env
 .env.*
+# Keep dotnet tool/test projects tracked while ignoring Unity-generated root *.csproj
+!Tools/**/*.csproj
+# Tool caches & build outputs
+Tools/.cache/
+Tools/VCLTests/bin/
+Tools/VCLTests/obj/
+Tools/VCLCompileCheck/bin/
+Tools/VCLCompileCheck/obj/
+Tools/VCLE2E/bin/
+Tools/VCLE2E/obj/
+Tools/**/__pycache__/
+__pycache__/
+*.pyc
+node_modules/
+.agents/
+Tools/**/bin/
+Tools/**/obj/

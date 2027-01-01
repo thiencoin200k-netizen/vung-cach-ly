@@ -21,10 +21,10 @@ namespace VungCachLy
         public bool server;
         public const int Port = 28760;
 
-        public void Host()
+        public void Host(int port = Port)
         {
             server = true;
-            listener = new TcpListener(IPAddress.Any, Port);
+            listener = new TcpListener(IPAddress.Any, port > 0 ? port : Port);
             listener.Start(1);
             new Thread(() =>
             {
@@ -39,14 +39,15 @@ namespace VungCachLy
                 catch (Exception e) { Report(e); }
             }) { IsBackground = true }.Start();
         }
-        public void Join(string address)
+
+        public void Join(string address, int port = Port)
         {
             new Thread(() =>
             {
                 try
                 {
                     client = new TcpClient();
-                    var result = client.BeginConnect(address, Port, null, null);
+                    var result = client.BeginConnect(address, port > 0 ? port : Port, null, null);
                     if (!result.AsyncWaitHandle.WaitOne(8000)) throw new IOException("Hết thời gian chờ kết nối.");
                     client.EndConnect(result);
                     Attach();
@@ -54,6 +55,7 @@ namespace VungCachLy
                 catch (Exception e) { Report(e); }
             }) { IsBackground = true }.Start();
         }
+
         void Attach()
         {
             if (cancellation.IsCancellationRequested) { client.Close(); return; }
@@ -81,17 +83,20 @@ namespace VungCachLy
             connected = false;
             if (!cancellation.IsCancellationRequested) incoming.Enqueue("DISCONNECTED");
         }
+
         public void Send(string value)
         {
             if (!connected || writer == null) return;
             try { lock (gate) writer.WriteLine(value); }
             catch (Exception e) { Report(e); }
         }
+
         void Report(Exception error)
         {
             connected = false;
             if (!cancellation.IsCancellationRequested) incoming.Enqueue("ERROR " + error.Message);
         }
+
         public void Dispose()
         {
             cancellation.Cancel();
@@ -101,12 +106,15 @@ namespace VungCachLy
         }
     }
 
-    [Serializable] public class VCLPacket
+    [Serializable]
+    public class VCLPacket
     {
         public string kind;
         public int id;
         public Vector3 position;
         public float yaw;
+        public float pitch;
+        public bool crouch;
         public Vector2 axis;
         public bool sprint;
         public string target;

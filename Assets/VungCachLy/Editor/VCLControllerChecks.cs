@@ -215,7 +215,7 @@ public static class VCLControllerChecks
         yield return null;
         session.SetPause(true);
         player.enabled=false;
-        player.view.transform.SetPositionAndRotation(player.transform.position+Vector3.up*1.61f,
+        player.view.transform.SetPositionAndRotation(player.transform.position+Vector3.up*1.65f,
             Quaternion.Euler(-3,180,0));
         var field=typeof(VCLPlayer).GetField("arms",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
         var arms=field.GetValue(player);
@@ -490,7 +490,7 @@ public static class VCLControllerChecks
             player.thirdPerson=false;
             yield return Wait(.7f);
             Check(player.yaw==yawBefore && Vector3.Distance(player.view.transform.position,
-                player.transform.position+Vector3.up*1.61f)<.03f,"FPS switch preserves heading and returns to eye");
+                player.transform.position+Vector3.up*1.65f)<.03f,"FPS switch preserves heading and returns to eye");
             var handMotion = player.view.transform.Find("FirstPersonMotion");
             var idlePosition = handMotion.localPosition;
             yield return Wait(.3f);
