@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Vùng Cách Ly — Game sinh tồn kinh dị 3D lấy bối cảnh Cần Thơ năm 2030. Phần 1: Căn hộ 0603 → Chung cư Hiên Nam → Hầm đỗ xe B1 (WebGL)." />
+  <meta name="theme-color" content="#0b1211" />
+  <title>Vùng Cách Ly — Phần 1: Chung cư Hiên Nam → Hầm B1</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="gameViewport">
+    <canvas id="glCanvas" aria-label="Vùng Cách Ly 3D WebGL"></canvas>
+    <img id="bloodVignette" alt="" aria-hidden="true" />
+    <div id="blackoutFlash" aria-hidden="true"></div>
+    <div id="damageFlash" aria-hidden="true"></div>
+
+    <!-- Subtle portrait hint on phones (does not block gameplay) -->
+    <div id="rotateHint" class="rotate-hint hidden">
+      <span>Xoay ngang điện thoại để trải nghiệm tốt nhất</span>
+      <button id="btnDismissRotate" type="button" aria-label="Đóng nhắc nhở">×</button>
+    </div>
+
+    <!-- Loading Screen -->
+    <section id="loadingScreen" class="overlay-screen">
+      <div class="loading-card">
+        <p class="kicker">CẦN THƠ · NĂM 2030 · PHẦN 1</p>
+        <h1 class="display-title">VÙNG CÁCH LY</h1>
+        <p class="loading-sub">Đang tải không gian Chung cư Hiên Nam &amp; tài nguyên 3D PBR…</p>
+        <div class="progress-track">
+          <div id="loadingBarFill" class="progress-fill"></div>
+        </div>
+        <div class="loading-meta">
+          <span id="loadingStatus">Khởi tạo trình kết xuất WebGL…</span>
+          <span id="loadingPct">0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Menu over live rainy Apartment 0603 camera -->
+    <section id="mainMenuScreen" class="overlay-screen menu-backdrop hidden">
+      <div class="menu-rail">
+        <p class="kicker">CẦN THƠ · NĂM 2030 · CHƯƠNG 1</p>
+        <h1 class="display-title">VÙNG CÁCH LY</h1>
+        <p class="menu-sub">Chung cư Hiên Nam · Căn 0603 → Hầm đỗ xe B1<br />Sinh tồn kinh dị góc nhìn thứ nhất · Thiên &amp; Mỹ (anh / em)</p>
+
+        <div class="menu-actions">
+          <button id="btnContinue" class="btn btn-primary hidden" type="button">TIẾP TỤC CHECKPOINT</button>
+          <button id="btnStartNew" class="btn btn-accent" type="button">CHƠI MỚI (SOLO + AI MỸ)</button>
+          <button id="btnMenuSettings" class="btn btn-ghost" type="button">CÀI ĐẶT (ĐỒ HỌA · ÂM THANH · CẢM ỨNG)</button>
+          <button id="btnMenuControls" class="btn btn-ghost" type="button">HƯỚNG DẪN ĐIỀU KHIỂN</button>
+        </div>
+
+        <div class="menu-footer-note">
+          Bản WebGL chơi ngay trên trình duyệt PC &amp; Android (không cần cài đặt).
+          <span id="bgStreamStatus" class="stream-badge">Đang đồng bộ tầng hầm…</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Playing HUD -->
+    <div id="hudLayer" class="hud-layer hidden">
+      <!-- Top-Left Objective Card -->
+      <div class="hud-card hud-objective">
+        <div class="hud-accent-bar"></div>
+        <div class="hud-objective-text">
+          <div id="objTitle" class="obj-title">CHƯƠNG 1 · CĂN HỘ 0603</div>
+          <div id="objDetail" class="obj-detail">Kiểm tra TV/PC hoặc ban công, vòi nước và tủ lạnh.</div>
+        </div>
+      </div>
+
+      <!-- Top-Right Partner & Stealth Card -->
+      <div class="hud-card hud-partner">
+        <div class="partner-top">
+          <span id="partnerName" class="partner-name">Mỹ (AI)</span>
+          <span id="partnerState" class="partner-state">Đi sát [Z]</span>
+        </div>
+        <div class="bar-track bar-sm"><div id="partnerHpFill" class="bar-fill bar-green" style="width:100%"></div></div>
+        <div class="stealth-row">
+          <span id="stealthLabel" class="stealth-badge">ĐANG ĐỨNG</span>
+          <span id="noiseLabel" class="noise-label">Ồn: 0.0 m</span>
+        </div>
+      </div>
+
+      <!-- Center Reticle -->
+      <div id="reticle" class="reticle" aria-hidden="true"></div>
+
+      <!-- Status Alert Banner (Grab / Bleed / Heavy Charge) -->
+      <div id="statusAlertBox" class="status-alert hidden"></div>
+
+      <!-- Unified Interaction Prompt -->
+      <div id="promptBox" class="prompt-box hidden">
+        <span id="promptKey" class="prompt-key">E</span>
+        <div class="prompt-copy">
+          <div id="promptVerb" class="prompt-verb"></div>
+          <div id="promptBlocked" class="prompt-blocked hidden"></div>
+        </div>
+        <div class="prompt-hold-track"><div id="promptHoldFill" class="prompt-hold-fill"></div></div>
+      </div>
+
+      <!-- Upper-center Toast -->
+      <div id="toastBox" class="toast-box hidden"></div>
+
+      <!-- Bottom-Left Vitals & Weapon -->
+      <div class="hud-card hud-vitals">
+        <div class="vital-row">
+          <span id="hpText" class="vital-label">HP 100</span>
+          <div class="bar-track"><div id="hpFill" class="bar-fill bar-red" style="width:100%"></div></div>
+        </div>
+        <div class="vital-row">
+          <span id="staminaText" class="vital-label">Thể lực 100</span>
+          <div class="bar-track"><div id="staminaFill" class="bar-fill bar-brass" style="width:100%"></div></div>
+        </div>
+        <div class="vital-row">
+          <span id="batteryText" class="vital-label">Pin 100%</span>
+          <div class="bar-track"><div id="batteryFill" class="bar-fill bar-cool" style="width:100%"></div></div>
+        </div>
+        <div class="weapon-row">
+          <span id="weaponName" class="weapon-name">Tay không</span>
+          <span id="weaponDur" class="weapon-dur">Vô hạn</span>
+        </div>
+        <div class="bar-track bar-xs"><div id="weaponDurFill" class="bar-fill bar-ink" style="width:100%"></div></div>
+        <div class="quick-slots">
+          <span id="slot1">[1] Vũ khí</span>
+          <span id="slot2">[2] Nhử ×0</span>
+          <span id="slot3">[3] Y tế ×0</span>
+          <span id="slot4">[4] Nước ×0</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Center Subtitles -->
+      <div id="subtitleBox" class="subtitle-box hidden">
+        <div id="subtitleSpeaker" class="subtitle-speaker"></div>
+        <div id="subtitleBody" class="subtitle-body"></div>
+      </div>
+
+      <!-- Desktop Shortcut Footer -->
+      <div id="shortcutHint" class="shortcut-hint">
+        [Tab] Túi &amp; Chế tạo · [J] Nhật ký · [Q] Đẩy · [X] Quay 180° · [N] Băng gạc · [G] Ném nhử · [L] Đèn · [Z] Lệnh Mỹ · [Esc] Dừng
+      </div>
+
+      <!-- PC Click-to-Lock reminder -->
+      <div id="pointerLockBadge" class="lock-badge hidden">Bấm vào màn hình để xoay chuột · Esc tạm dừng</div>
+    </div>
+
+    <!-- Safe-area Mobile Touch Controls Layer -->
+    <div id="touchLayer" class="touch-layer hidden">
+      <div id="touchLookZone" class="touch-look-zone"></div>
+
+      <!-- Top-center compact utility pills -->
+      <div class="touch-top-pills">
+        <button id="tPillInv" type="button" class="touch-pill">Túi/Chế</button>
+        <button id="tPillMap" type="button" class="touch-pill">Sơ đồ</button>
+        <button id="tPillOrder" type="button" class="touch-pill">Lệnh Mỹ</button>
+        <button id="tPillPause" type="button" class="touch-pill">Dừng</button>
+      </div>
+
+      <!-- Bottom-Left Virtual Thumbstick -->
+      <div id="touchStickBase" class="touch-stick-base" aria-label="Cần di chuyển">
+        <div id="touchStickKnob" class="touch-stick-knob"></div>
+        <span class="touch-stick-hint">DI CHUYỂN</span>
+      </div>
+
+      <!-- Bottom-Right Combat & Action Buttons -->
+      <div class="touch-actions">
+        <button id="tBtnHeal" type="button" class="touch-btn touch-heal">Y TẾ</button>
+        <button id="tBtnTurn" type="button" class="touch-btn touch-turn">180°</button>
+        <button id="tBtnDecoy" type="button" class="touch-btn touch-decoy">NHỬ</button>
+        <button id="tBtnInteract" type="button" class="touch-btn touch-interact">TƯƠNG<br />TÁC</button>
+        <button id="tBtnAttack" type="button" class="touch-btn touch-attack">ĐÁNH<br /><small>Giữ mạnh</small></button>
+        <button id="tBtnLight" type="button" class="touch-btn touch-light">ĐÈN</button>
+        <button id="tBtnShove" type="button" class="touch-btn touch-shove">ĐẨY</button>
+        <button id="tBtnCrouch" type="button" class="touch-btn touch-crouch">KHOM</button>
+      </div>
+    </div>
+
+    <!-- Peephole Fisheye + Bà Sáu Choice -->
+    <section id="peepholeScreen" class="overlay-screen hidden">
+      <img id="peepholeMaskImg" class="peephole-mask" alt="" aria-hidden="true" />
+      <div class="peephole-card">
+        <p class="kicker">MẮT THẦN CỬA 0603</p>
+        <h2 class="panel-heading">Cô Sáu (căn 0604) gõ cửa xin đèn pin</h2>
+        <p class="panel-copy">Cô Sáu đang run rẩy trước cửa phòng. Cuối hành lang có bóng người đứng giật giật trong bóng tối.</p>
+        <div class="choice-stack">
+          <button id="btnChoice0" class="btn btn-accent" type="button">[1] Đưa đèn pin dự phòng cho cô Sáu (Còn 55% pin · Nhận Chìa kho B1 + Sơ cứu)</button>
+          <button id="btnChoice1" class="btn btn-ghost" type="button">[2] Giữ lại đèn pin (Đủ 100% pin · Xuống B1 phải cạy khóa ồn 16 m)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Inventory & Survival Crafting Overlay -->
+    <section id="inventoryScreen" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 class="panel-heading">TÚI ĐỒ &amp; CHẾ TẠO SINH TỒN</h2>
+          <button id="btnCloseInv" class="btn btn-danger btn-sm" type="button">ĐÓNG [TAB]</button>
+        </div>
+        <div class="inv-grid">
+          <div class="inv-col">
+            <div id="invStatsText" class="inv-stats"></div>
+            <div id="invItemList" class="inv-list"></div>
+            <div class="inv-use-grid">
+              <button id="btnUseHeal" class="btn btn-green btn-sm" type="button">Hộp sơ cứu [H]</button>
+              <button id="btnUseBandage" class="btn btn-green btn-sm" type="button">Băng gạc [N]</button>
+              <button id="btnUseWater" class="btn btn-accent btn-sm" type="button">Nước suối [U]</button>
+              <button id="btnUseBat" class="btn btn-ghost btn-sm" type="button">Thay Pin [B]</button>
+              <button id="btnRepairWpn" class="btn btn-ghost btn-sm" type="button">Sửa vũ khí</button>
+              <button id="btnGiveMỹ" class="btn btn-ghost btn-sm" type="button">Đưa Sơ cứu Mỹ</button>
+            </div>
+          </div>
+          <div class="inv-col craft-col">
+            <h3 class="sub-heading">CHẾ TẠO SINH TỒN (4 CÔNG THỨC)</h3>
+            <div id="craftList" class="craft-list"></div>
+            <p class="hint-text">Nguyên liệu rải ở Căn 0603, Tầng 5, Tầng 3 và Hầm B1.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Journal & Floor Maps Overlay -->
+    <section id="journalScreen" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2 class="panel-heading">NHẬT KÝ &amp; SƠ ĐỒ HIÊN NAM</h2>
+          <div class="header-btns">
+            <button id="btnMapF6" class="btn btn-ghost btn-sm" type="button">Sơ đồ Tầng 6</button>
+            <button id="btnMapB1" class="btn btn-ghost btn-sm" type="button">Sơ đồ Hầm B1</button>
+            <button id="btnCloseJournal" class="btn btn-danger btn-sm" type="button">ĐÓNG [J]</button>
+          </div>
+        </div>
+        <div class="journal-grid">
+          <div id="journalNotes" class="journal-notes"></div>
+          <div class="map-col">
+            <img id="mapPreviewImg" class="map-img" alt="Sơ đồ Chung cư Hiên Nam" />
+            <div id="mapCaption" class="map-caption">Sơ đồ Tầng 6 · Căn 0603 → Thang bộ A</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings Modal -->
+    <section id="settingsModal" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card modal-medium">
+        <div class="modal-header">
+          <h2 class="panel-heading">CÀI ĐẶT TRÒ CHƠI</h2>
+          <button id="btnCloseSettings" class="btn btn-danger btn-sm" type="button">XONG</button>
+        </div>
+        <div class="settings-form">
+          <label class="setting-row">
+            <span>Chất lượng đồ họa</span>
+            <select id="optQuality">
+              <option value="2">Cao (Đổ bóng mềm + Mưa dày)</option>
+              <option value="1" selected>Trung bình (Khuyên dùng di động)</option>
+              <option value="0">Thấp (Tối ưu pin / máy yếu)</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Điều khiển cảm ứng (Android / Mobile)</span>
+            <select id="optTouchMode">
+              <option value="0">Tự động theo thiết bị</option>
+              <option value="1">Luôn bật</option>
+              <option value="2">Tắt</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Góc nhìn FOV: <strong id="lblFov">78°</strong></span>
+            <input id="optFov" type="range" min="65" max="95" step="1" value="78" />
+          </label>
+          <label class="setting-row">
+            <span>Độ nhạy xoay camera: <strong id="lblSens">0.28</strong></span>
+            <input id="optSens" type="range" min="0.08" max="0.65" step="0.02" value="0.28" />
+          </label>
+          <label class="setting-row">
+            <span>Âm lượng tổng: <strong id="lblMasterVol">80%</strong></span>
+            <input id="optMasterVol" type="range" min="0" max="1" step="0.05" value="0.8" />
+          </label>
+          <label class="setting-row">
+            <span>Hiệu ứng &amp; Môi trường: <strong id="lblSfxVol">85%</strong></span>
+            <input id="optSfxVol" type="range" min="0" max="1" step="0.05" value="0.85" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls Modal -->
+    <section id="controlsModal" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card modal-medium">
+        <div class="modal-header">
+          <h2 class="panel-heading">HƯỚNG DẪN ĐIỀU KHIỂN</h2>
+          <button id="btnCloseControls" class="btn btn-danger btn-sm" type="button">ĐÓNG</button>
+        </div>
+        <div class="controls-copy">
+          <p><strong>Máy tính (PC):</strong></p>
+          <ul>
+            <li><strong>WASD</strong> di chuyển · <strong>Shift</strong> chạy · <strong>C / Ctrl</strong> khom người (Stealth)</li>
+            <li><strong>E / Giữ E</strong> tương tác, chuyển tầng thang bộ, hút xăng, cạy khóa, mở cửa</li>
+            <li><strong>Chuột trái / F</strong> đánh nhanh · <strong>Giữ ≥ 0.45s</strong> tụ đòn mạnh</li>
+            <li><strong>Q</strong> đẩy lùi / thoát khi bị tóm · <strong>X</strong> quay nhanh 180°</li>
+            <li><strong>G</strong> ném lon bia (14 m) / chai thủy tinh (18 m) · <strong>L / T</strong> đèn pin</li>
+            <li><strong>H</strong> Hộp sơ cứu · <strong>N</strong> Băng gạc cầm máu · <strong>U</strong> Nước · <strong>B</strong> Thay pin</li>
+            <li><strong>Tab</strong> Túi đồ &amp; Chế tạo · <strong>J / M</strong> Nhật ký &amp; Sơ đồ · <strong>Z</strong> Lệnh Mỹ · <strong>Esc</strong> Dừng</li>
+          </ul>
+          <p><strong>Điện thoại (Cảm ứng):</strong></p>
+          <ul>
+            <li>Nửa trái: Cần ảo di chuyển (kéo sát viền tự chạy nhanh).</li>
+            <li>Nửa phải: Vuốt xoay góc nhìn. Cụm nút phải: Đánh/Giữ mạnh, Tương tác/Giữ, Đẩy, Khom, Đèn, 180°, Nhử, Y tế.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="pauseScreen" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card modal-small">
+        <h2 class="panel-heading center">TẠM DỪNG</h2>
+        <div class="menu-actions">
+          <button id="btnResume" class="btn btn-accent" type="button">TIẾP TỤC</button>
+          <button id="btnSaveNow" class="btn btn-ghost" type="button">LƯU CHECKPOINT</button>
+          <button id="btnLoadCheckpoint" class="btn btn-ghost" type="button">TẢI CHECKPOINT GẦN NHẤT</button>
+          <button id="btnPauseSettings" class="btn btn-ghost" type="button">CÀI ĐẶT</button>
+          <button id="btnPauseMenu" class="btn btn-danger" type="button">VỀ MENU CHÍNH</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section id="gameOverScreen" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card modal-small">
+        <h2 class="panel-heading center text-danger">ĐÃ NGÃ GỤC</h2>
+        <p class="panel-copy center">Cần Thơ chìm trong màn mưa mất điện. Thử lại từ checkpoint gần nhất nhé.</p>
+        <div class="menu-actions">
+          <button id="btnRetry" class="btn btn-accent" type="button">TẢI LẠI CHECKPOINT</button>
+          <button id="btnGoMenu" class="btn btn-ghost" type="button">VỀ MENU CHÍNH</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Part 1 Ending Overlay -->
+    <section id="endingScreen" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card modal-medium">
+        <p class="kicker center text-green">HOÀN THÀNH PHẦN 1 · CHUNG CƯ HIÊN NAM → HẦM B1</p>
+        <h2 class="panel-heading center">THOÁT KHỎI CHUNG CƯ HIÊN NAM</h2>
+        <div id="endingStats" class="ending-stats"></div>
+        <div class="menu-actions">
+          <button id="btnEndMenu" class="btn btn-accent" type="button">VỀ MENU CHÍNH</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./js/game.js"></script>
+</body>
+</html>

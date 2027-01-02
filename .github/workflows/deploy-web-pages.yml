@@ -1,0 +1,65 @@
+name: Deploy Web Port (GitHub Pages)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - "Assets/VungCachLy/Art/**"
+      - "Assets/VungCachLy/Audio/**"
+      - "Assets/VungCachLy/Textures/PBR/**"
+      - "Assets/VungCachLy/Resources/UI/**"
+      - ".github/workflows/deploy-web-pages.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Stage WebGL Bundle & Deploy GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Stage sleek web bundle into _site/
+        run: |
+          rm -rf _site
+          mkdir -p _site/Assets/VungCachLy/Art/Characters _site/Assets/VungCachLy/Art/Weapons _site/Assets/VungCachLy/Textures _site/Assets/VungCachLy/Resources/UI _site/Assets/VungCachLy/Audio
+          cp -r web/* _site/
+          # Copy only active GLBs (excludes unused legacy hien_nam/Home0603/apartment_0603 & collision assets)
+          cp Assets/VungCachLy/Art/Hien-Nam-Optimized.glb _site/Assets/VungCachLy/Art/
+          cp Assets/VungCachLy/Art/Home0603-VisualUpgrade.glb _site/Assets/VungCachLy/Art/
+          cp Assets/VungCachLy/Art/Chapter1-BasementB1.glb _site/Assets/VungCachLy/Art/
+          cp Assets/VungCachLy/Art/Thien-FPS-Arms.glb _site/Assets/VungCachLy/Art/
+          cp Assets/VungCachLy/Art/Characters/*.glb _site/Assets/VungCachLy/Art/Characters/
+          cp Assets/VungCachLy/Art/Weapons/*.glb _site/Assets/VungCachLy/Art/Weapons/
+          cp -r Assets/VungCachLy/Textures/PBR _site/Assets/VungCachLy/Textures/
+          cp -r Assets/VungCachLy/Resources/UI/* _site/Assets/VungCachLy/Resources/UI/
+          cp -r Assets/VungCachLy/Audio/* _site/Assets/VungCachLy/Audio/
+          find _site -name "*.meta" -delete
+          touch _site/.nojekyll
+          du -sh _site
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
