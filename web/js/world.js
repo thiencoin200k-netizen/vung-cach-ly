@@ -28,6 +28,8 @@ export class VCLWorld {
     this.collidableMeshes = [];
     this.wallColliders = [];
     this.doorObjects = new Map();
+    this.genDoorMeshes = [];
+    this.doorOpenState = {};
     this.interiorLights = [];
     this.hallLights = [];
     this.f5EmergencyLights = [];
@@ -183,6 +185,7 @@ export class VCLWorld {
     for (const item of INTERACTABLES) {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(item.pos.x, item.pos.y + 0.15, item.pos.z);
+      m.userData.baseY = item.pos.y + 0.15;
       m.renderOrder = 10;
       m.visible = false;
       this.scene.add(m);
@@ -365,7 +368,9 @@ export class VCLWorld {
         return;
       }
       if (n.includes('0603 • cửa chính')) {
-        this.doorObjects.set('Door0603', { obj, baseRotY: obj.rotation.y, open: false, progress: 0 });
+        const openNow = Boolean(this.doorOpenState.Door0603);
+        this.doorObjects.set('Door0603', { obj, baseRotY: obj.rotation.y, open: openNow, progress: openNow ? 1 : 0 });
+        obj.traverse((c) => { c.userData.passable = openNow; });
       }
       if (!obj.isMesh) return;
       obj.receiveShadow = true;
@@ -390,10 +395,17 @@ export class VCLWorld {
 
   registerGeometry(root, allowWallCollision) {
     root.updateMatrixWorld(true);
-    const skipKeywords = ['Puddle', 'Marking', 'Sign', 'Blinker', 'Grime', 'Glass', 'Sky', 'City_', 'RampDaylight', 'Thảm'];
+    const skipKeywords = ['Puddle', 'Marking', 'Sign', 'Blinker', 'Grime', 'Glass', 'Sky', 'City_', 'RampDaylight', 'Thảm', 'Room0405_Door'];
     root.traverse((obj) => {
       if (!obj.isMesh || !obj.visible) return;
       const n = obj.name || '';
+      if (n.includes('B1_GeneratorDoor')) {
+        this.genDoorMeshes.push(obj);
+        if (this.doorOpenState.GeneratorDoorB1) {
+          obj.visible = false;
+          obj.userData.passable = true;
+        }
+      }
       if (!allowWallCollision) return;
       if (skipKeywords.some((k) => n.includes(k))) return;
       if (obj.geometry && !obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
@@ -444,8 +456,18 @@ export class VCLWorld {
   }
 
   setDoorOpen(key, open) {
+    this.doorOpenState[key] = open;
+    if (key === 'GeneratorDoorB1') {
+      for (const m of this.genDoorMeshes) {
+        m.visible = !open;
+        m.userData.passable = open;
+      }
+    }
     const d = this.doorObjects.get(key);
-    if (d) d.open = open;
+    if (d) {
+      d.open = open;
+      d.obj.traverse((c) => { c.userData.passable = open; });
+    }
   }
 
   setEquippedWeaponMesh(wid) {
@@ -535,7 +557,7 @@ export class VCLWorld {
       this.raycaster.set(origin, dir);
       this.raycaster.near = 0.01;
       this.raycaster.far = len + 0.36;
-      const near = this.wallColliders;
+      const near = this.wallColliders.filter((m) => m.visible && !m.userData.passable);
       const hits = this.raycaster.intersectObjects(near, false);
       if (hits.length > 0 && hits[0].face) {
         const n = hits[0].face.normal;
@@ -615,7 +637,7 @@ export class VCLWorld {
       m.visible = vis;
       if (vis) {
         m.rotation.y = pulse;
-        m.position.y += Math.sin(pulse * 2) * 0.0015;
+        m.position.y = m.userData.baseY + Math.sin(pulse * 2) * 0.06;
       }
     }
 

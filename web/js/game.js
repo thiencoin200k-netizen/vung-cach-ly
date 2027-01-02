@@ -150,6 +150,7 @@ class VCLGame {
 
     this.doorOpen0603 = false;
     this.world.setDoorOpen('Door0603', false);
+    this.world.setDoorOpen('GeneratorDoorB1', false);
     this.world.setMood(false, false);
     this.world.setFlashlight(false);
     this.world.setEquippedWeaponMesh(null);
@@ -242,6 +243,7 @@ class VCLGame {
     try {
       const payload = {
         v: 1,
+        doorOpen0603: this.doorOpen0603,
         player: this.player,
         my: this.my,
         story: { ...this.story, collected: Array.from(this.story.collected) },
@@ -271,6 +273,9 @@ class VCLGame {
           z.pos = sz.pos;
         }
       }
+      this.doorOpen0603 = Boolean(data.doorOpen0603);
+      this.world.setDoorOpen('Door0603', this.doorOpen0603);
+      this.world.setDoorOpen('GeneratorDoorB1', Boolean(this.story.genOpened));
       this.world.setMood(this.story.blackout, this.story.powerF5);
       this.world.setEquippedWeaponMesh(this.player.weapon);
       this.audio.unlock();
@@ -546,10 +551,15 @@ class VCLGame {
           this.audio.play('switch');
           this.toast('Đã khôi phục đèn khẩn cấp Tầng 5! Nhận thêm Băng gạc & Pin AA.');
           this.enqueueSub('Thiên', 'Đèn sự cố cầu thang sáng lại rồi em ơi, với có thêm băng gạc và pin dự phòng nè!');
-        } else {
+        } else if (s.powerF5) {
+          this.toast('Đèn khẩn cấp tầng 5 đã sáng ổn định rồi.');
+        } else if (!s.collected.has('Floor5BreakerLoot')) {
+          s.collected.add('Floor5BreakerLoot');
           this.equipWeapon('XaBeng');
           this.addItem('PinDuPhong', 1);
           this.toast('Nhặt được Xà beng & Pin AA! Tìm Cầu chì 30A ở hốc bảo trì gần đây.');
+        } else {
+          this.toast('Tủ điện đứt cầu chì 30A — tìm cầu chì dự phòng ở hốc bảo trì tầng 5.');
         }
         break;
       case 'GoToFloor4':
@@ -625,6 +635,7 @@ class VCLGame {
         break;
       case 'GeneratorDoorB1':
         s.genOpened = true;
+        this.world.setDoorOpen('GeneratorDoorB1', true);
         if (s.hasB1Key) {
           s.genSilent = true;
           this.audio.play('door_creak');
@@ -1283,9 +1294,9 @@ class VCLGame {
     const moveSpeed = this.player.grabbedBy ? 0 : this.player.crouching ? spec.crouchSpeed : this.player.sprinting ? spec.sprintSpeed : spec.walkSpeed;
     const sin = Math.sin(this.player.yaw);
     const cos = Math.cos(this.player.yaw);
-    // forward = (-sin, -cos), right = (cos, -sin)
-    const vx = (ix * cos - iy * sin) * moveSpeed;
-    const vz = (-ix * sin - iy * cos) * moveSpeed;
+    // forward = (-sin, -cos), right = (cos, -sin); W / stick-up gives iy = -1
+    const vx = (ix * cos + iy * sin) * moveSpeed;
+    const vz = (-ix * sin + iy * cos) * moveSpeed;
     this.player.speed = Math.hypot(vx, vz);
 
     const moved = this.world.resolveMoveAndFloor(this.player.pos, vx * dt, vz * dt, this.player.floor);
